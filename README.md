@@ -1,68 +1,75 @@
 # Systolic-Matrix-Multiplier
 
-A systolic-array matrix multiplier built on FP8 (E3M4) arithmetic: a 4x4 array, extended to 8x8 in part 3.
+A systolic-array matrix multiplier built on FP8 (E3M4) arithmetic. The 8x8 array combines four 4x4 arrays and supports start/done or APB control.
 
-| Folder | Contents |
+## Project structure
+
+```text
+rtl/                    Synthesizable design
+├── matmul_pkg.sv       Shared parameters and types
+├── fp8/                FP8 arithmetic units
+├── array/              4x4 and 8x8 systolic arrays
+├── apb_slave.sv        APB register interface
+└── top/                RAM-backed top levels with start/done or APB control
+tb/                     Start/done and APB testbenches
+└── include/            Shared testbench headers
+synth/                  Design Compiler script, constraints, and reports
+Makefile                Simulation, waveform, synthesis, and cleanup targets
+```
+
+Run `make` from the repository root. It compiles the start/done design by default. Set `DESIGN=apb` to select the APB design.
+
+## File dependencies
+
+| RTL file | What it provides and what it uses |
 |---|---|
-| `rtl/` | Design shared by the parts: the package (`matmul_pkg.sv`), the 4x4 systolic array (`matmul.sv`), the top levels with RAMs (`matmul_with_ram.sv`), and the FP8 adder/subtractor and multiplier (`fp8/`) |
-| `header_tb/` | Testbench include files: the FP8 reference model and the 8x8 RAM load/check tasks |
-| `part_1_fp8/` | Testbench for the FP8 adder/subtractor and multiplier |
-| `part_2_4x4/` | Two testbenches for the 4x4 systolic matrix multiplier |
-| `part_3_8x8/` | 8x8 matrix multiplier built from four 4x4 arrays (`rtl/`), its testbench (`tb/`) and synthesis script and reports (`synth/`) |
-| `part_4_apb/` | The 8x8 multiplier with an APB slave interface in place of the start/done control (`rtl/`), with its testbench (`tb/`) |
-| `examples/` | Example testbenches provided with the course |
-| `demo/` | One testbench that demonstrates all four parts in a single short simulation |
+| `rtl/matmul_pkg.sv` | Defines data and address widths, array parameters, and packed types. Compile it before the files that import `matmul_pkg`. |
+| `rtl/fp8/FP8_AddSub.sv` | Implements FP8 addition and subtraction. Its helper modules are defined in the same file. |
+| `rtl/fp8/FP8_Mult.sv` | Implements FP8 multiplication. Its helper modules are defined in the same file. |
+| `rtl/array/matmul.sv` | Defines `matmul_4x4_systolic`, its data and output logic, and its processing elements. Imports `matmul_pkg`. Each processing element's `seq_mac` uses `FP8_Mult` and `FP8_AddSub`. |
+| `rtl/array/matmul_8x8.sv` | Defines `matmul_8x8_systolic` and sequences four `matmul_4x4_systolic` instances from `matmul.sv`. Imports `matmul_pkg`. |
+| `rtl/top/matmul_with_ram.sv` | Imports `matmul_pkg` and defines the shared `ram` module plus one start/done top. The default `matrix_multiplication` instantiates the 4x4 array. `+define+MATMUL_8X8` selects `matrix_multiplication_8x8`, which instantiates the 8x8 array. Both tops instantiate `ram`. |
+| `rtl/apb_slave.sv` | Implements the APB control and status registers. Imports `matmul_pkg` and defines the `REG_*` preprocessor macros used by the APB top and testbench. Compile this file before both in the same compilation unit. |
+| `rtl/top/matmul_with_apb.sv` | Defines `matrix_multiplication_8x8_apb`. Imports `matmul_pkg` and instantiates `apb_slave`, `matmul_8x8_systolic`, and six instances of `ram` from `matmul_with_ram.sv`. |
 
-Each part has its own `makefile`; run the commands below from inside that part's folder.
+| Simulation file | What it uses |
+|---|---|
+| `tb/include/fp8_ref_model.vh` | Standalone reference math for rounding, addition, multiplication, and exception flags. The start/done testbench includes it to compute expected results. |
+| `tb/include/matmul_8x8_test_utils.vh` | Shared RAM loading and result-checking tasks. It accesses the six RAM arrays directly through the DUT instance `u_matmul`, so both 8x8 top levels must expose the expected instance and storage names. |
+| `tb/matmul_with_ram_tb.v` | Instantiates `matrix_multiplication_8x8` and includes both shared headers. |
+| `tb/matmul_apb_tb.v` | Instantiates `matrix_multiplication_8x8_apb`, uses the `REG_*` macros from `apb_slave.sv`, and includes the shared RAM tasks. The testbench defines its APB read and write tasks locally. |
+| `Makefile` | Compiles the selected testbench and its RTL with `MATMUL_8X8` and adds `tb/include/` to the include path. `make synth` invokes `synth/run_dc.tcl`. |
+
+All synthesis paths below are relative to `synth/`.
+
+| Synthesis file | What it uses or records |
+|---|---|
+| `run_dc.tcl` | Reads the package, FP8 units, and both array files. Uses Design Compiler and the FreePDK 45 nm cell library to synthesize `matmul_8x8_systolic`. The Tcl script sets the clock and I/O delays. |
+| `matmul_8x8_systolic.sdc` | Exported timing constraints produced by `run_dc.tcl`. The Tcl script sets constraints directly on each run. |
+| `reports/area.rep` | Mapped cell counts and total area. |
+| `reports/area_hierarchy.rep` | Mapped area broken down by design hierarchy. |
+| `reports/check_timing.rep` | Timing setup and coverage checks, including unconstrained endpoints. |
+| `reports/clocks.rep` | Clock definitions and periods. |
+| `reports/constraints.rep` | Constraint violations for the synthesized design. |
+| `reports/power.rep` | Estimated power for the mapped design and switching activity assumptions. |
+| `reports/timing.rep` | Worst setup paths and their slack. |
+
+`README.md` documents the project and commands. `.gitignore` filters local editor files and generated EDA outputs such as simulator executables, logs, waveforms, and netlists.
 
 ## Requirements
 
 Synopsys **VCS** (to compile and simulate) and **Verdi** (to view waveforms) must be on your `PATH`.
-Part 3 synthesis also needs **Design Compiler** (`dc_shell-t`) and the OSU FreePDK 45nm library (`PDK_DIR` set).
+Synthesis needs **Design Compiler** (`dc_shell-t`) and the OSU FreePDK 45 nm library (`PDK_DIR` set).
 
-## Part 1: FP8 adder and multiplier
+## Start/done simulation
 
-```bash
-cd part_1_fp8
-make run      # compile, simulate, save the output to simulation.log
-make waves    # compile, simulate, open the waveform in Verdi
-make clean    # delete generated files
-```
-
-`make` alone only compiles. The testbench runs 5 test cases for each unit and prints `PASS` or `FAIL`.
-
-## Part 2: Matrix multiplier
-
-Add the test name, `normal` or `exception`, after the command:
+The start/done top level uses four 4x4 arrays tiled into an 8x8 array, with two RAMs per matrix. Pass the test name after the make target.
 
 ```bash
-cd part_2_4x4
-make run normal         # compile and simulate the normal test
-make run exception      # compile and simulate the exception test
-make waves normal       # simulate and open the waveform in Verdi
-make waves exception
-make run_all            # run both tests
-make clean              # delete generated files for both tests
-```
-
-| Test | What it checks |
-|---|---|
-| `normal` | A 4x4 multiply with no FP8 exceptions. Expects `exception_flags = 00000`. |
-| `exception` | A multiply that includes 8.0 x 8.0, which overflows FP8. Expects an exception flag to be raised and C[0][0] = +infinity (`0x70`). |
-
-If no test is named, `normal` is used. Naming both at once is an error.
-
-## Part 3: 8x8 matrix multiplier
-
-Four 4x4 arrays are tiled into an 8x8 array (`part_3_8x8/rtl/matmul_8x8.sv`), with two RAMs per matrix. Its top level, `matrix_multiplication_8x8`, lives in `rtl/matmul_with_ram.sv`, which is shared with part 2: the makefile compiles it with `+define+MATMUL_8X8`, which selects the 8x8 top level instead of part 2's 4x4 one. Add the test name after the command:
-
-```bash
-cd part_3_8x8
 make run ones           # compile and simulate one test
 make run random SEED=7  # random test with a different seed (default 1)
 make waves random       # simulate and open the waveform in Verdi
 make run_all            # run both tests and print a PASS/FAIL summary
-make clean              # delete generated files
 ```
 
 | Test | What it checks |
@@ -72,17 +79,9 @@ make clean              # delete generated files
 
 Both tests check all 64 elements of C and the exception flags against a reference model that rounds after every multiply and add, in the same order as the hardware. If no test is named, `ones` is used.
 
-**Synthesis** (8x8 array only, no RAMs or control logic):
+## APB simulation
 
-```bash
-export PDK_DIR=/path/to/FreePDK45   # usually set by the course environment
-make synth                          # 1000 MHz target; reports go to synth/reports/
-CLK_MHZ=500 make synth              # try a different target clock
-```
-
-## Part 4: APB slave interface
-
-The part 3 top level's start/done control FSM and its control and status ports are replaced by an APB slave (`part_4_apb/rtl/apb_slave.sv`, completed from the provided skeleton). The new top level, `matrix_multiplication_8x8_apb` in `part_4_apb/rtl/matmul_with_apb.sv`, has the APB signals `PCLK, PRESETn, PADDR, PWRITE, PSEL, PENABLE, PWDATA, PRDATA, PREADY` plus the same RAM ports as part 3. It reuses the part 3 array (`part_3_8x8/rtl/matmul_8x8.sv`) and the `ram` module from `rtl/matmul_with_ram.sv` without changing them.
+The APB top level exposes `PCLK`, `PRESETn`, `PADDR`, `PWRITE`, `PSEL`, `PENABLE`, `PWDATA`, `PRDATA`, and `PREADY`, plus the same RAM ports as the start/done top level.
 
 Every register is 16 bits wide and `PADDR` is the register index. `PREADY` is always 1.
 
@@ -94,14 +93,12 @@ Every register is 16 bits wide and `PADDR` is the register index. `PREADY` is al
 | 4 / 5 / 6 | ADDR_A / ADDR_B / ADDR_C | [9:0] | R/W | RAM address of the first column of A, row of B, column of C. Reset value 0. |
 | 7 / 8 / 9 | STRIDE_A / STRIDE_B / STRIDE_C | [7:0] | R/W | Address step between columns of A, rows of B, columns of C. Reset value 1. |
 
-Unused bits and unmapped indices read as 0. The testbench drives the bus with the `write` and `read` tasks from `examples/example_tb.v`: it writes the addresses and strides, writes START, polls DONE (`rdata[15]`), then reads FLAGS. Add the test name after the command:
+Unused bits and unmapped indices read as 0. The testbench writes the addresses and strides, writes START, polls DONE (`rdata[15]`), then reads FLAGS. Pass the test name after the make target.
 
 ```bash
-cd part_4_apb
-make run exception      # compile and simulate one test
-make waves exception    # simulate and open the waveform in Verdi
-make run_all            # run both tests and print a PASS/FAIL summary
-make clean              # delete generated files
+make DESIGN=apb run exception    # compile and simulate one test
+make DESIGN=apb waves exception  # simulate and open the waveform in Verdi
+make DESIGN=apb run_all          # run both tests and print a PASS/FAIL summary
 ```
 
 | Test | What it checks |
@@ -111,27 +108,24 @@ make clean              # delete generated files
 
 Each test checks all 64 elements of C against expected values worked out by hand, and the FLAGS value read over APB against the expected flags. If no test is named, `exception` is used.
 
-## Demo: all parts in one simulation
+## Synthesis
 
-`demo/` runs a short walkthrough of every part in a single simulation (about 2 µs of simulated time): the FP8 adder and multiplier on 5 input pairs (part 1), then an 8x8 multiply controlled over APB (parts 3 and 4) whose data overflows inside a PE, so the exception flags reach the top level (part 2) and are read back through the FLAGS register. Every result is checked, and the log ends with a timeline of when each step happens, for placing waveform cursors.
+`make synth` targets the 8x8 array and its sequencing logic.
 
 ```bash
-cd demo
-make run      # compile, simulate, save the output to simulation.log
-make waves    # simulate with waveform dumping and open demo.fsdb in Verdi
-make clean    # delete generated files
+export PDK_DIR=/path/to/FreePDK45   # usually set by the course environment
+make synth                         # 1000 MHz target
+CLK_MHZ=500 make synth             # use a different target clock
 ```
 
-### Output files
+## Output files
 
-Paths are relative to the part's folder.
+Paths are relative to the repository root.
 
-| Command | Terminal output saved to | Waveform |
+| Command | Log | Other outputs |
 |---|---|---|
-| `make run` / `make waves` (part 1) | `simulation.log` | `FP8_tb.fsdb` |
-| `make run normal` (part 2) | `normal_simulation.log` | `normal_fp8.fsdb` |
-| `make run exception` (part 2) | `exception_simulation.log` | `exception_fp8.fsdb` |
-| `make run <test>` / `make waves <test>` (part 3) | `<test>_simulation.log` | `<test>_fp8.fsdb` |
-| `make synth` (part 3) | `synth/synth.log` | Reports in `synth/reports/`, netlist in `synth/matmul_8x8_systolic.ddc` |
-| `make run <test>` / `make waves <test>` (part 4) | `<test>_simulation.log` | `<test>_apb.fsdb` |
-| `make run` / `make waves` (demo) | `simulation.log` | `demo.fsdb` |
+| `make run <test>` / `make waves <test>` | `build/ram/<test>_simulation.log` | `make waves` writes `build/ram/<test>_fp8.fsdb` |
+| `make DESIGN=apb run <test>` / `make DESIGN=apb waves <test>` | `build/apb/<test>_simulation.log` | `make waves` writes `build/apb/<test>_apb.fsdb` |
+| `make synth` | `synth/synth.log` | Reports in `synth/reports/` and a netlist at `synth/matmul_8x8_systolic.ddc` |
+
+`make clean` removes both simulation build directories and synthesis scratch files. It keeps the synthesis reports, netlist, and exported constraints.

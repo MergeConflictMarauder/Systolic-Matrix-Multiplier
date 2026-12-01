@@ -1,31 +1,20 @@
-# /**************************************************/
-# /* Design Compiler synthesis script               */
-# /* 8x8 FP8 systolic matrix multiplier (part 3)    */
-# /*                                                */
-# /* Synthesizes only matmul_8x8_systolic: the four */
-# /* 4x4 arrays and the 8x8 sequencing logic, not   */
-# /* the RAMs or the start/done control FSM.        */
-# /*                                                */
-# /* Run from part_3_8x8/:                          */
-# /*   make synth                                   */
-# /* or from part_3_8x8/synth/:                     */
-# /*   dc_shell-t -f run_dc.tcl                     */
-# /*                                                */
-# /* OSU FreePDK 45nm (needs PDK_DIR set)           */
-# /**************************************************/
+# Design Compiler synthesis for matmul_8x8_systolic, which contains four
+# 4x4 arrays and the 8x8 sequencing logic.
+# Run make synth from the repository root, or dc_shell-t -f run_dc.tcl
+# from synth/. Set PDK_DIR to the OSU FreePDK 45 nm installation.
 
 
 # User/project-specific settings
 
-# RTL source files, relative to part_3_8x8/synth/.
+# RTL source files, relative to synth/.
 # matmul_pkg.sv must come first because the other files
 # import its package.
 set my_verilog_files [list \
-    ../../rtl/matmul_pkg.sv \
-    ../../rtl/fp8/FP8_AddSub.sv \
-    ../../rtl/fp8/FP8_Mult.sv \
-    ../../rtl/matmul.sv \
-    ../rtl/matmul_8x8.sv \
+    ../rtl/matmul_pkg.sv \
+    ../rtl/fp8/FP8_AddSub.sv \
+    ../rtl/fp8/FP8_Mult.sv \
+    ../rtl/array/matmul.sv \
+    ../rtl/array/matmul_8x8.sv \
 ]
 
 # RTL top-level module

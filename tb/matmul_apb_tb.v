@@ -1,12 +1,12 @@
 `timescale 1ns/1ps
 
 //////////////////////////////////////////////////////////////////////////
-// Testbench for the 8x8 FP8 matrix multiplier with the APB interface (part 4).
+// Testbench for the 8x8 FP8 matrix multiplier with the APB interface.
 // The testbench plays the CPU: it controls the matmul only through APB
-// register writes and reads, using the write/read tasks from examples/example_tb.v.
+// register writes and reads, using the write/read tasks defined below.
 // The CPU writes the addresses and strides, writes START, polls DONE, then
-// reads FLAGS. The RAMs are loaded and C is checked hierarchically, as in
-// part 3, against expected values worked out by hand.
+// reads FLAGS. The testbench loads the RAMs and checks C hierarchically
+// against expected values worked out by hand.
 //   +TEST=ones       A and B all 1.0, so every element of C is 8.0 (8'h60)
 //                    and FLAGS is 00000.
 //   +TEST=exception  A and B all 1.0 except A[0][0] = B[0][0] = 8.0 (default).
@@ -18,7 +18,7 @@
 module matmul_apb_tb;
 
     reg                         clk;
-    reg                         reset;          // Active high, as in example_tb.v
+    reg                         reset;          // Active high
     reg  [`REG_ADDRWIDTH-1:0]   PADDR;
     reg                         PWRITE;
     reg                         PSEL;
@@ -39,7 +39,7 @@ module matmul_apb_tb;
 
     // Matrices, expected results, the register values the CPU programs
     // (addr_*, stride_*) and the shared load/check tasks
-    // (shared with part_3, see header_tb/matmul_8x8_test_utils.vh)
+    // shared by both 8x8 testbenches
 `include "matmul_8x8_test_utils.vh"
 
     //////////////////////////////////////////////////////////////////////
@@ -74,7 +74,7 @@ module matmul_apb_tb;
     end
 
     //////////////////////////////////////////////////////////////////////
-    // APB write and read tasks, as provided in example_tb.v
+    // APB write and read tasks
     //////////////////////////////////////////////////////////////////////
     // Task to write into the configuration block of the DUT
     task write(input [`REG_ADDRWIDTH-1:0] addr, input [`REG_DATAWIDTH-1:0] data);

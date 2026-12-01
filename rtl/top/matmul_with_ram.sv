@@ -1,18 +1,17 @@
 `timescale 1ns/1ns
 
 //////////////////////////////////////////////////////////////////////////
-// Matrix multiplier top level with RAMs, shared by part 2 and part 3.
-// Only one top level is compiled, chosen by the MATMUL_8X8 define:
-//   not defined : matrix_multiplication,     4x4 array, one RAM per matrix  (part 2)
-//   defined     : matrix_multiplication_8x8, 8x8 array, two RAMs per matrix (part 3,
-//                 compile with +define+MATMUL_8X8 and part_3_8x8/rtl/matmul_8x8.sv)
+// Start/done top levels for the RAM-backed matrix multiplier.
+// By default, matrix_multiplication uses a 4x4 array and one RAM per matrix.
+// Compile with +define+MATMUL_8X8 and rtl/array/matmul_8x8.sv for
+// matrix_multiplication_8x8, which uses two RAMs per matrix.
 // The dual-port ram module is compiled in both cases.
 // Compile matmul_pkg.sv first.
 //////////////////////////////////////////////////////////////////////////
 
 `ifndef MATMUL_8X8
 //////////////////////////////////////////////////////////////////////////
-// 4x4 matrix multiplication with RAMs (part 2)
+// 4x4 matrix multiplication with RAMs
 //////////////////////////////////////////////////////////////////////////
 module matrix_multiplication
     import matmul_pkg::*;
@@ -129,9 +128,9 @@ endmodule
 
 `else
 //////////////////////////////////////////////////////////////////////////
-// 8x8 matrix multiplication with RAMs (part 3)
+// 8x8 matrix multiplication with RAMs
 //////////////////////////////////////////////////////////////////////////
-// part_3 top level with part_2 start/done control and six dual-port RAM banks.
+// Start/done control and six dual-port RAM banks.
 // Each 32-bit bank holds four FP8 lanes; port 0 serves the accelerator, port 1 the host.
 module matrix_multiplication_8x8
     import matmul_pkg::*;
@@ -248,7 +247,7 @@ module ram
 );
 
     // Testbenches preload this array through hierarchical references
-    // (e.g. u_matmul.matrix_A.ram[i] in part 2, u_matmul.matrix_A0.ram[k] in part 3).
+    // (e.g. u_matmul.matrix_A.ram[i] for 4x4 or u_matmul.matrix_A0.ram[k] for 8x8).
     // Both ports can write it, so it has multiple writers. Using plain always
     // blocks avoids the always_ff restriction.
     vec_t ram [2**AWIDTH-1:0];

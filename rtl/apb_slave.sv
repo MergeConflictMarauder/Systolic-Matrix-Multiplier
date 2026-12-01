@@ -2,8 +2,8 @@
 
 //////////////////////////////////////////////////////////////////////////
 // APB slave with the control/status registers (CSRs) of the 8x8 FP8 matmul.
-// Completes the provided apb_slave.sv skeleton (part 4). A CPU on the APB bus
-// writes the addresses and strides, writes START, polls DONE and reads FLAGS.
+// The CPU programs the addresses and strides over APB, writes START, polls
+// DONE, and reads FLAGS.
 //
 // Register map. Every register is 16 bits wide and PADDR is the register index.
 //   PADDR  Name       Bits    Access  Description

@@ -1,9 +1,9 @@
 //////////////////////////////////////////////////////////////////////////
-// FP8 E3M4 reference model, shared by the part_1 and part_3 testbenches.
+// FP8 E3M4 reference model for testbenches.
 //
 // Include this file inside a testbench module:
 //     `include "fp8_ref_model.vh"
-// and compile with +incdir+../header_tb from the part_N folder.
+// Add tb/include/ to the compiler's include path.
 //
 // The model decodes FP8 values to real numbers, computes the exact result
 // and rounds it by searching all finite FP8 values for the nearest one

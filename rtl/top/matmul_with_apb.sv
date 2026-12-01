@@ -1,13 +1,11 @@
 `timescale 1ns/1ps
 
 //////////////////////////////////////////////////////////////////////////
-// 8x8 FP8 matrix multiplier with an APB control interface (part 4).
+// 8x8 FP8 matrix multiplier with an APB control interface.
 //
-// Same datapath and RAMs as part 3's matrix_multiplication_8x8 (root
-// matmul_with_ram.sv). The start/done control FSM and the control and status
-// ports (start, done, exception_flags, address_mat_*, address_stride_*) are
-// replaced by apb_slave: a CPU writes the addresses, strides and START over
-// APB, polls DONE and reads FLAGS. The register map is in apb_slave.sv.
+// Uses the same datapath and RAM organization as matrix_multiplication_8x8
+// in matmul_with_ram.sv. The CPU writes the addresses, strides, and START
+// over APB, polls DONE, and reads FLAGS. See apb_slave.sv for the register map.
 //
 //   APB bus ---> apb_slave ---start_mat_mul, address_mat_*, address_stride_*---> matmul_8x8_systolic
 //                    ^                                                                 |
@@ -17,8 +15,9 @@
 // and read C. PCLK clocks the whole design and PRESETn resets it. The 8x8
 // array clears its PE accumulators at every start, so no separate PE reset port is needed.
 //
-// Compile after rtl/matmul_pkg.sv, the FP8 units, rtl/matmul.sv, part_3_8x8/rtl/matmul_8x8.sv,
-// rtl/matmul_with_ram.sv (with +define+MATMUL_8X8, for the ram module) and apb_slave.sv.
+// Compile rtl/matmul_pkg.sv first and rtl/apb_slave.sv before this file for the
+// register width macros. Link the arrays under rtl/array, the FP8 units, and
+// matmul_with_ram.sv for the ram module.
 //////////////////////////////////////////////////////////////////////////
 module matrix_multiplication_8x8_apb
     import matmul_pkg::*;
@@ -62,7 +61,7 @@ module matrix_multiplication_8x8_apb
     assign we_c = {MASK_WIDTH{c_data_available}};
 
     //////////////////////////////////////////////////////////////////////
-    // RAMs, unchanged from part 3
+    // Dual-port RAM banks for matrices A, B, and C
     //////////////////////////////////////////////////////////////////////
     ram matrix_A0 (
         .clk(clk), .addr0(a_addr_0), .d0('0), .we0('0), .q0(a_data_0),
@@ -96,9 +95,8 @@ module matrix_multiplication_8x8_apb
     );
 
     //////////////////////////////////////////////////////////////////////
-    // APB slave: replaces part 3's IDLE/START/WAIT_DONE control FSM.
-    // Its START register drives start_mat_mul directly and stays high until
-    // done_mat_mul, which is what the FSM did.
+    // The APB slave's START register drives start_mat_mul and stays high
+    // until done_mat_mul.
     //////////////////////////////////////////////////////////////////////
     logic                         start_mat_mul, done_mat_mul;
     logic [4:0]                   exception_flags;

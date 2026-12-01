@@ -27,6 +27,7 @@ env.cshrc
 # ==============================
 # Synopsys VCS
 # ==============================
+/build/
 simv
 simv.daidir/
 simv_*
