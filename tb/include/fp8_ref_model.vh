@@ -56,7 +56,7 @@ function real value;
 endfunction
 
 // Round a nonzero exact result to the nearest FP8 value (ties to even)
-task round_fp8;
+function automatic void round_fp8;
     input  real  r;
     output [7:0] res;
     output [4:0] flags;
@@ -88,9 +88,9 @@ task round_fp8;
             flags[UNDERFLOW] = (best_err != 0.0) && (mag < MIN_NORMAL);
         end
     end
-endtask
+endfunction
 
-task ref_add;
+function automatic void ref_add;
     input  [7:0] x;
     input  [7:0] y;
     output [7:0] res;
@@ -113,9 +113,9 @@ task ref_add;
             else          round_fp8(r, res, flags);
         end
     end
-endtask
+endfunction
 
-task ref_mult;
+function automatic void ref_mult;
     input  [7:0] x;
     input  [7:0] y;
     output [7:0] res;
@@ -136,4 +136,4 @@ task ref_mult;
             else          round_fp8(r, res, flags);
         end
     end
-endtask
+endfunction

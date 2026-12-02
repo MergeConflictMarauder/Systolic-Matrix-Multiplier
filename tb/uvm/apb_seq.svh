@@ -4,10 +4,11 @@ class apb_seq extends uvm_sequence #(apb_master_seq_item);
     bit [matmul_pkg::AWIDTH-1:0] addr_a = 16, addr_b = 32, addr_c = 64;
     bit [matmul_pkg::ADDR_STRIDE_WIDTH-1:0] stride_a = 1, stride_b = 2, stride_c = 3;
     int unsigned max_polls = 100;
+    typedef enum {START_AND_POLL, START_ONLY, POLL_ONLY} operation_e;
+    operation_e operation = START_AND_POLL;
 
     function new(string name = "apb_seq");
         super.new(name);
-        set_automatic_phase_objection(1);
     endfunction
 
     virtual function void do_print(uvm_printer printer);
@@ -35,7 +36,7 @@ class apb_seq extends uvm_sequence #(apb_master_seq_item);
                   direction.name(), register_name, index, req.data[`REG_DATAWIDTH-1:0]), UVM_LOW)
     endtask
 
-    virtual task body();
+    local task program_and_start();
         transfer("ADDR_A",   `REG_MATA_ADDR, apb_master_seq_item::WRITE, addr_a);
         transfer("ADDR_B",   `REG_MATB_ADDR, apb_master_seq_item::WRITE, addr_b);
         transfer("ADDR_C",   `REG_MATC_ADDR, apb_master_seq_item::WRITE, addr_c);
@@ -43,12 +44,21 @@ class apb_seq extends uvm_sequence #(apb_master_seq_item);
         transfer("STRIDE_B", `REG_STRB_ADDR, apb_master_seq_item::WRITE, stride_b);
         transfer("STRIDE_C", `REG_STRC_ADDR, apb_master_seq_item::WRITE, stride_c);
         transfer("START",    `REG_STRT_ADDR, apb_master_seq_item::WRITE, 16'h0001);
+    endtask
 
+    local task poll_done();
         repeat (max_polls) begin
             transfer("DONE", `REG_DONE_ADDR, apb_master_seq_item::READ);
             if (req.data[15] === 1'b1)
                 return;
         end
         `uvm_fatal("DONE_TIMEOUT", $sformatf("DONE[15] stayed unasserted for %0d APB reads", max_polls))
+    endtask
+
+    virtual task body();
+        if (operation != POLL_ONLY)
+            program_and_start();
+        if (operation != START_ONLY)
+            poll_done();
     endtask
 endclass

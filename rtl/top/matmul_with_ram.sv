@@ -111,6 +111,7 @@ module matrix_multiplication
     matmul_4x4_systolic u_matmul_4x4 (
         .*,  // clk, reset, pe_reset, start_mat_mul, done_mat_mul, address_mat_*, address_stride_*,
              // a_data, b_data, c_data_out, a_addr, b_addr, c_addr, c_data_available
+        .a_mem_access(), .b_mem_access(),
         .a_data_in('0),  // not used: this matmul is the only block (a_loc = b_loc = 0)
         .b_data_in('0),
         .c_data_in('0),
@@ -228,8 +229,8 @@ module matrix_multiplication_8x8
     end
     assign done = done_mat_mul;
 
-    // Every port of the 8x8 array has a signal of the same name here
-    matmul_8x8_systolic u_matmul_8x8 (.*);
+    // The internal RAM read ports sample an address on every clock.
+    matmul_8x8_systolic u_matmul_8x8 (.a_mem_access(), .b_mem_access(), .*);
 endmodule
 `endif
 

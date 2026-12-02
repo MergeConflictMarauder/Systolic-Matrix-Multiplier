@@ -10,7 +10,7 @@ rtl/                    Synthesizable design
 ├── fp8/                FP8 arithmetic units
 ├── array/              4x4 and 8x8 systolic arrays
 ├── apb_slave.sv        APB register interface
-└── top/                RAM-backed top levels with start/done or APB control
+└── top/                RAM-backed top levels and the external-memory APB top
 tb/                     Start/done and APB testbenches
 ├── include/            Shared testbench headers
 └── uvm/                APB master environment and UVM testbench
@@ -32,6 +32,7 @@ Run `make` from the repository root. It compiles the start/done design by defaul
 | `rtl/top/matmul_with_ram.sv` | Imports `matmul_pkg` and defines the shared `ram` module plus one start/done top. The default `matrix_multiplication` instantiates the 4x4 array. `+define+MATMUL_8X8` selects `matrix_multiplication_8x8`, which instantiates the 8x8 array. Both tops instantiate `ram`. |
 | `rtl/apb_slave.sv` | Implements the APB control and status registers. Imports `matmul_pkg` and defines the `REG_*` preprocessor macros used by the APB top and testbench. Compile this file before both in the same compilation unit. |
 | `rtl/top/matmul_with_apb.sv` | Defines `matrix_multiplication_8x8_apb`. Imports `matmul_pkg` and instantiates `apb_slave`, `matmul_8x8_systolic`, and six instances of `ram` from `matmul_with_ram.sv`. |
+| `rtl/top/matmul_ext_mem.sv` | Defines `matmul_ext_mem`. Its two child instances are `apb_slave` and `matmul_8x8_systolic`. External memories supply A and B and capture C. |
 
 | Simulation file | What it uses |
 |---|---|
@@ -41,9 +42,11 @@ Run `make` from the repository root. It compiles the start/done design by defaul
 | `tb/matmul_apb_tb.v` | Instantiates `matrix_multiplication_8x8_apb`, uses the `REG_*` macros from `apb_slave.sv`, and includes the shared RAM tasks. The testbench defines its APB read and write tasks locally. |
 | `tb/uvm/apb_env_pkg.sv` | Defines `matmul_apb_env`, which configures and creates one active `apb_master_agent` from the VIP's `apb_master_pkg`. |
 | `tb/uvm/apb_driver.svh` | Extends the VIP master driver and copies `PRDATA` into the sequence item when an APB read completes. |
-| `tb/uvm/apb_seq.svh` | Defines `apb_seq`. It writes the matrix addresses and strides, writes START, then reads DONE until bit 15 is set. Each completed transfer produces a `MATMUL_APB` log message. |
+| `tb/uvm/apb_seq.svh` | Defines `apb_seq`. By default it writes the matrix addresses and strides, writes START, then polls DONE. The external-memory test selects `START_ONLY` and `POLL_ONLY` on separate sequence instances. |
 | `tb/uvm/apb_test.svh` | Defines `apb_test`, the UVM test run by `make uvm`. It creates `matmul_apb_env` and starts `apb_seq` on the master sequencer after reset. |
 | `tb/uvm/apb_uvm_tb.sv` | Connects the VIP's `apb_if` to `matrix_multiplication_8x8_apb`, supplies clock and reset, publishes the virtual interface, and includes the shared RAM tasks. |
+| `tb/uvm/mem_test_pkg.sv` | Defines `matmul_mem_test`. It uses the four-agent environment, the APB and memory sequences, and `fp8_ref_model.vh` to predict C. |
+| `tb/uvm/mem_uvm_tb.sv` | Instantiates `matmul_ext_mem`, one APB interface, and three memory interfaces. It binds them to the environment and runs `matmul_mem_test`. |
 | `Makefile` | Compiles the selected testbench and its RTL with `MATMUL_8X8` and adds `tb/include/` to the include path. `make synth` invokes `synth/run_dc.tcl`. |
 
 All synthesis paths below are relative to `synth/`.
@@ -84,6 +87,49 @@ make run_all            # run both tests and print a PASS/FAIL summary
 | `random` | 10 random FP8 matrix pairs, run back to back with no PE reset in between. |
 
 Both tests check all 64 elements of C and the exception flags against a reference model that rounds after every multiply and add, in the same order as the hardware. If no test is named, `ones` is used.
+
+## External-memory DUT
+
+Run `make lint_ext_mem` to elaborate `matmul_ext_mem` with Verilator. The APB register map is the same as the RAM-backed APB top. All three memory interfaces share `clk = PCLK` and active-high `reset = ~PRESETn`.
+
+| Matrix | Transfer on the rising edge of `clk` |
+|---|---|
+| A | For each asserted `a_mem_access[i]`, sample the 10-bit `a_addr[i]` and return a registered 32-bit word on `a_data[i]` for the following cycle. Each word holds four rows of one A column. |
+| B | For each asserted `b_mem_access[i]`, sample `b_addr[i]` and return a registered word on `b_data[i]` for the following cycle. Each word holds four columns of one B row. |
+| C | When `c_data_available` is high, store both 32-bit words of `c_data_out` at the shared `c_addr`. Together they form one C column. |
+
+Bank index 0 carries rows or columns 0–3 and index 1 carries 4–7. Within each word the lowest byte holds the first element. Each input bank reads eight words at its programmed stride. Bank 1 starts four cycles after bank 0, so their addresses and enables are independent. C writes eight columns at its own programmed stride.
+
+### UVM memory slave agent
+
+`tb/uvm/mem/mem_if.sv` defines the two-bank bus. Compile it after `rtl/matmul_pkg.sv` and before `tb/uvm/mem/mem_pkg.sv`. The package includes the direction and bank types, sequence item, sequencer, responder sequence, driver, and agent. Add `tb/uvm/mem` to the compiler's include path.
+
+| Agent | Configuration DB field `mode` | Interface wiring |
+|---|---|---|
+| A | `mem_pkg::READ` | Connect `a_addr` and `a_mem_access` to `addr` and `enable`. Drive DUT input `a_data` from `read_data`. |
+| B | `mem_pkg::READ` | Connect `b_addr` and `b_mem_access` to `addr` and `enable`. Drive DUT input `b_data` from `read_data`. |
+| C | `mem_pkg::WRITE` | Connect `c_data_out` to `write_data`, replicate `c_addr` on both bank addresses, and replicate `c_data_available` on both enable bits. |
+
+Set `mode` with `uvm_config_db#(mem_pkg::mem_mode_e)` and `vif` with `uvm_config_db#(virtual mem_if)` for each instance. Preload A and B through `agent.driver.mem_model[bank][word_address]` before START and inspect C through the same field after DONE. Each bank holds 1024 four-byte words. To access one FP8 element, use `mem_model[bank][word_address][lane]` with lane 0–3.
+
+Start a `mem_seq` on each agent's `sequencer` before enabling the DUT. Each request records one enabled rising edge, including both addresses, the bank enable mask, direction, and data for the active banks. Reset clears the registered read outputs and suppresses writes. Memory contents survive reset.
+
+Run `make mem_agent_test` for the standalone A/B/C agent regression covering consecutive transfers, inactive banks, idle cycles, and reset.
+
+### External-memory UVM environment
+
+Compile `tb/uvm/mem_env_pkg.sv` after `apb_env_pkg.sv` and `mem_pkg.sv`. Create `mem_env_pkg::matmul_mem_env` in the test. It inherits the APB `master_agent` and its falling-edge driver from `matmul_apb_env` and creates three memory agents, with A and B configured for reads and C for writes.
+
+For a test that names the environment `env`, bind each virtual interface in `uvm_config_db` before `run_test()`.
+
+| Instance path | Field | Interface type |
+|---|---|---|
+| `uvm_test_top.env` | `apb_vif` | `virtual apb_if` |
+| `uvm_test_top.env.a_agent` | `vif` | `virtual mem_if` for matrix A |
+| `uvm_test_top.env.b_agent` | `vif` | `virtual mem_if` for matrix B |
+| `uvm_test_top.env.c_agent` | `vif` | `virtual mem_if` for matrix C |
+
+Run `make ext_mem_test` for the end-to-end Verilator test, or `make ext_mem_test SEED=42` to select a different random matrix pair. The test generates two 8×8 matrices of finite FP8 values and rounds each multiply and add with the shared E3M4 reference model. It preloads the agents, programs the APB registers, and runs the three memory responders concurrently while polling DONE. After DONE, it checks all 64 elements of C and reports the row, column, word address, expected byte, and observed byte for each mismatch.
 
 ## APB simulation
 

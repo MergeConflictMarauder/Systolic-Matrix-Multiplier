@@ -29,7 +29,8 @@ module matmul_4x4_systolic
     //we hardcode them at the instantiation level.
     input  logic [7:0]                   final_mat_mul_size,
     input  logic [7:0]                   a_loc,
-    input  logic [7:0]                   b_loc
+    input  logic [7:0]                   b_loc,
+    output logic                         a_mem_access, b_mem_access
 );
 
 //////////////////////////////////////////////////////////////////////////
@@ -65,13 +66,13 @@ module matmul_4x4_systolic
         .*,
         .address_mat(address_mat_a), .address_stride(address_stride_a), .loc(a_loc),
         .validity_mask_lanes(validity_mask_a_rows),
-        .mem_addr(a_addr), .mem_data(a_data), .data_skewed(a_skewed));
+        .mem_access(a_mem_access), .mem_addr(a_addr), .mem_data(a_data), .data_skewed(a_skewed));
 
     systolic_data_setup u_systolic_data_setup_b (
         .*,
         .address_mat(address_mat_b), .address_stride(address_stride_b), .loc(b_loc),
         .validity_mask_lanes(validity_mask_b_cols),
-        .mem_addr(b_addr), .mem_data(b_data), .data_skewed(b_skewed));
+        .mem_access(b_mem_access), .mem_addr(b_addr), .mem_data(b_data), .data_skewed(b_skewed));
 
 //////////////////////////////////////////////////////////////////////////
 // Logic to mux data_in coming from neighboring matmuls
@@ -181,13 +182,13 @@ module systolic_data_setup
     input  logic [MASK_WIDTH-1:0]        validity_mask_lanes,         //validity_mask_a_rows for A, validity_mask_b_cols for B
     output logic [AWIDTH-1:0]            mem_addr,
     input  vec_t                         mem_data,
-    output vec_t                         data_skewed                  //lane i is delayed by i cycles
+    output vec_t                         data_skewed,                 //lane i is delayed by i cycles
+    output logic                         mem_access
 );
 
 //////////////////////////////////////////////////////////////////////////
 // Logic to generate addresses to BRAM
 //////////////////////////////////////////////////////////////////////////
-    logic       mem_access; //flag that tells whether the matmul is trying to access memory or not
     logic [7:0] access_start, access_end;
 
     assign access_start = loc << LOG2_MAT_MUL_SIZE;

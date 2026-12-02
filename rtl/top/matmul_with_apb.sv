@@ -124,6 +124,6 @@ module matrix_multiplication_8x8_apb
         .flags            (exception_flags)
     );
 
-    // Every port of the 8x8 array has a signal of the same name here
-    matmul_8x8_systolic u_matmul_8x8 (.*);
+    // The internal RAM read ports sample an address on every clock.
+    matmul_8x8_systolic u_matmul_8x8 (.a_mem_access(), .b_mem_access(), .*);
 endmodule

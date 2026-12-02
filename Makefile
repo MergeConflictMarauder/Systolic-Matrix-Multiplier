@@ -14,12 +14,13 @@ UVM_DIR         = UVM
 UVM_PKG         = $(UVM_DIR)/uvm_pkg_all_v2020_3_1_nodpi.svh
 
 # Compile the package first, and the APB register macros before their users.
-RAM_RTL = rtl/matmul_pkg.sv \
+ARRAY_RTL = rtl/matmul_pkg.sv \
       rtl/fp8/FP8_AddSub.sv \
       rtl/fp8/FP8_Mult.sv \
       rtl/array/matmul.sv \
-      rtl/array/matmul_8x8.sv \
-      rtl/top/matmul_with_ram.sv
+      rtl/array/matmul_8x8.sv
+RAM_RTL      = $(ARRAY_RTL) rtl/top/matmul_with_ram.sv
+EXT_MEM_RTL  = $(ARRAY_RTL) rtl/apb_slave.sv rtl/top/matmul_ext_mem.sv
 APB_RTL      = $(RAM_RTL) rtl/apb_slave.sv rtl/top/matmul_with_apb.sv
 VIP_SRC      = apb_vip-master/src
 UVM_VIP_SRCS = $(VIP_SRC)/common/apb_if.sv \
@@ -46,7 +47,7 @@ else
 $(error Unknown DESIGN '$(DESIGN)'. Choose ram or apb)
 endif
 
-ACTIONS = all compile run waves run_all uvm uvm_debug uvm_verilator uvm_verilator_debug synth clean
+ACTIONS = all compile run waves run_all uvm uvm_debug uvm_verilator uvm_verilator_debug lint_ext_mem mem_agent_test ext_mem_test synth clean
 TEST    = $(or $(filter $(TESTS),$(MAKECMDGOALS)),$(DEFAULT_TEST))
 UNKNOWN = $(filter-out $(ACTIONS) $(TESTS),$(MAKECMDGOALS))
 
@@ -124,6 +125,32 @@ uvm_verilator:
 	    --top-module apb_uvm_tb -Mdir build/uvm_verilator
 	./build/uvm_verilator/Vapb_uvm_tb $(UVM_ARGS)
 
+lint_ext_mem:
+	$(VERILATOR) --lint-only -Wno-fatal --top-module matmul_ext_mem $(EXT_MEM_RTL)
+
+ext_mem_test:
+	mkdir -p build/ext_mem_test
+	$(VERILATOR) $(VERILATOR_FLAGS) $(DEFINES) +incdir+$(UVM_DIR) +incdir+tb/include \
+	    +incdir+$(VIP_SRC)/common +incdir+$(VIP_SRC)/master +incdir+tb/uvm +incdir+tb/uvm/mem \
+	    $(UVM_PKG) $(EXT_MEM_RTL) $(UVM_VIP_SRCS) tb/uvm/apb_env_pkg.sv \
+	    tb/uvm/mem/mem_if.sv tb/uvm/mem/mem_pkg.sv tb/uvm/mem_env_pkg.sv \
+	    tb/uvm/mem_test_pkg.sv tb/uvm/mem_uvm_tb.sv \
+	    --top-module mem_uvm_tb -Mdir build/ext_mem_test
+	cd build/ext_mem_test && ./Vmem_uvm_tb +verilator+seed+$(SEED) $(UVM_ARGS) | tee simulation.log
+	@grep -q '\[MATRIX_PASS\] All 64 matrix C elements matched' build/ext_mem_test/simulation.log
+	@grep -Eq '^UVM_ERROR *: *0$$' build/ext_mem_test/simulation.log && \
+	 grep -Eq '^UVM_FATAL *: *0$$' build/ext_mem_test/simulation.log
+
+mem_agent_test:
+	mkdir -p build/mem_agent_test
+	$(VERILATOR) $(VERILATOR_FLAGS) +incdir+$(UVM_DIR) +incdir+tb/uvm/mem \
+	    $(UVM_PKG) rtl/matmul_pkg.sv tb/uvm/mem/mem_if.sv tb/uvm/mem/mem_pkg.sv \
+	    tb/mem_agent_tb.sv --top-module mem_agent_tb -Mdir build/mem_agent_test
+	./build/mem_agent_test/Vmem_agent_tb | tee build/mem_agent_test/simulation.log
+	@grep -q '\[MEM_PASS\] Banked reads' build/mem_agent_test/simulation.log
+	@grep -Eq '^UVM_ERROR *: *0$$' build/mem_agent_test/simulation.log && \
+	 grep -Eq '^UVM_FATAL *: *0$$' build/mem_agent_test/simulation.log
+
 synth:
 	@test -n "$$PDK_DIR" || { echo "Set PDK_DIR to the FreePDK 45nm install (see synth/run_dc.tcl)"; exit 1; }
 	cd synth && $(DC) -f run_dc.tcl 2>&1 | tee synth.log
@@ -134,5 +161,5 @@ $(TESTS): $(if $(filter $(ACTIONS),$(MAKECMDGOALS)),,compile)
 
 # Remove simulation and synthesis scratch files. Keep synthesis results.
 clean:
-	rm -rf build/ram build/apb build/uvm build/uvm_verilator synth/synth.log synth/command.log \
+	rm -rf build/ram build/apb build/uvm build/uvm_verilator build/mem_agent_test build/ext_mem_test synth/synth.log synth/command.log \
 	       synth/filenames.log synth/default.svf synth/WORK synth/alib-*

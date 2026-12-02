@@ -34,7 +34,8 @@ module matmul_8x8_systolic
     output logic [AWIDTH-1:0]            a_addr_0, a_addr_1,
     output logic [AWIDTH-1:0]            b_addr_0, b_addr_1,
     output logic [AWIDTH-1:0]            c_addr_0, c_addr_1,
-    output logic                         c_data_available
+    output logic                         c_data_available,
+    output logic [1:0]                   a_mem_access, b_mem_access
 );
     // Systolic operand propagation: A moves right, B moves down.
     vec_t a_tl_tr, a_bl_br;
@@ -65,6 +66,7 @@ module matmul_8x8_systolic
         .a_data_in('0), .b_data_in('0), .c_data_in(c_tr_tl),
         .a_data_out(a_tl_tr), .b_data_out(b_tl_bl), .c_data_out(c_data_0),
         .a_addr(a_addr_0), .b_addr(b_addr_0), .c_addr(),
+        .a_mem_access(a_mem_access[0]), .b_mem_access(b_mem_access[0]),
         .c_data_available(c_available_tl),
         .validity_mask_a_rows('1), .validity_mask_a_cols_b_rows('1), .validity_mask_b_cols('1),
         .final_mat_mul_size(8'd8), .a_loc(8'd0), .b_loc(8'd0)
@@ -77,6 +79,7 @@ module matmul_8x8_systolic
         .a_data_in(a_tl_tr), .b_data_in('0), .c_data_in('0),
         .a_data_out(), .b_data_out(b_tr_br), .c_data_out(c_tr_tl),
         .a_addr(), .b_addr(b_addr_1), .c_addr(),
+        .a_mem_access(), .b_mem_access(b_mem_access[1]),
         .c_data_available(),
         .validity_mask_a_rows('1), .validity_mask_a_cols_b_rows('1), .validity_mask_b_cols('1),
         .final_mat_mul_size(8'd8), .a_loc(8'd0), .b_loc(8'd1)
@@ -89,6 +92,7 @@ module matmul_8x8_systolic
         .a_data_in('0), .b_data_in(b_tl_bl), .c_data_in(c_br_bl),
         .a_data_out(a_bl_br), .b_data_out(), .c_data_out(c_data_1),
         .a_addr(a_addr_1), .b_addr(), .c_addr(),
+        .a_mem_access(a_mem_access[1]), .b_mem_access(),
         .c_data_available(c_available_bl),
         .validity_mask_a_rows('1), .validity_mask_a_cols_b_rows('1), .validity_mask_b_cols('1),
         .final_mat_mul_size(8'd8), .a_loc(8'd1), .b_loc(8'd0)
@@ -101,6 +105,7 @@ module matmul_8x8_systolic
         .a_data_in(a_bl_br), .b_data_in(b_tr_br), .c_data_in('0),
         .a_data_out(), .b_data_out(), .c_data_out(c_br_bl),
         .a_addr(), .b_addr(), .c_addr(),
+        .a_mem_access(), .b_mem_access(),
         .c_data_available(),
         .validity_mask_a_rows('1), .validity_mask_a_cols_b_rows('1), .validity_mask_b_cols('1),
         .final_mat_mul_size(8'd8), .a_loc(8'd1), .b_loc(8'd1)
