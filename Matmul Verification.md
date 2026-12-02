@@ -37,7 +37,7 @@ Instead of driving the APB interface using SV tasks, you will use a UVM agent an
 
     ii. Create a testbench that instantiates an APB interface and connect it to the DUT. You can start from the `tb/testbench.sv` file in this codebase and modify it.
 
-    iii. Create a UVM environment (extending from `uvm_env`) that will house the APB master agent. You can use and copy the `tb/apb_env.svh` file in this codebase and modify it.
+    iii. Create a UVM environment (extending from `uvm_env`) that will house the APB master agent. You can use the `matmul_apb_env` class in `tb/uvm/apb_env_pkg.sv` as a starting point and modify it.
 
 2. **Write an APB sequence**
 
@@ -51,7 +51,7 @@ Instead of driving the APB interface using SV tasks, you will use a UVM agent an
 
 3. **Create a test:**
 
-    i. Create a UVM test (extending from `uvm_test`) that will instantiate the environment and start this sequence. You can use the `tb/apb_test.svh` file in this codebase and modify it.
+    i. Create a UVM test (extending from `uvm_test`) that will instantiate the environment and start this sequence. You can use the `matmul_apb_test` class in `tb/uvm/apb_env_pkg.sv` as a starting point and modify it.
 
 4. **Add debug features**
     

@@ -8,6 +8,7 @@ package matmul_pkg;
     localparam int DWIDTH             = 8;
     localparam int AWIDTH             = 10;
     localparam int MEM_SIZE           = 1024;
+    localparam int NUM_MEM_BANKS      = 2;
 
     localparam int MAT_MUL_SIZE       = 4;
     localparam int MASK_WIDTH         = 4;

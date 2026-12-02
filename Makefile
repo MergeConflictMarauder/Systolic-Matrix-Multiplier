@@ -26,7 +26,11 @@ VIP_SRC      = apb_vip-master/src
 UVM_VIP_SRCS = $(VIP_SRC)/common/apb_if.sv \
                $(VIP_SRC)/common/apb_common_pkg.sv \
                $(VIP_SRC)/master/apb_master_pkg.sv
-UVM_TB_SRCS  = tb/uvm/apb_env_pkg.sv tb/uvm/apb_uvm_tb.sv
+APB_UVM_TB_SRCS = tb/uvm/apb_env_pkg.sv tb/uvm/apb_uvm_tb.sv
+MEM_UVM_DIR  = tb/uvm/mem
+MEM_UVM_SRCS = $(MEM_UVM_DIR)/mem_if.sv $(MEM_UVM_DIR)/mem_pkg.sv
+MEM_EXT_TB_SRCS = tb/uvm/apb_env_pkg.sv $(MEM_UVM_SRCS) \
+                  tb/uvm/mem_env_pkg.sv tb/uvm/mem_test_pkg.sv tb/uvm/mem_uvm_tb.sv
 
 ifeq ($(DESIGN),ram)
 RTL          = $(RAM_RTL)
@@ -107,9 +111,9 @@ uvm_debug: uvm
 
 uvm:
 	mkdir -p build/uvm
-	cd build/uvm && $(VCS) $(VCS_FLAGS) -ntb_opts uvm-1.2 $(DEFINES) $(INCDIR) \
+	cd build/uvm && $(VCS) $(VCS_FLAGS) -ntb_opts uvm-1.2 $(DEFINES) \
 	    +incdir+../../$(VIP_SRC)/common +incdir+../../$(VIP_SRC)/master +incdir+../../tb/uvm \
-	    $(addprefix ../../,$(APB_RTL) $(UVM_VIP_SRCS) $(UVM_TB_SRCS)) \
+	    $(addprefix ../../,$(APB_RTL) $(UVM_VIP_SRCS) $(APB_UVM_TB_SRCS)) \
 	    -top apb_uvm_tb -o simv
 	cd build/uvm && ./simv -exitstatus $(UVM_ARGS)
 
@@ -119,9 +123,9 @@ uvm_verilator_debug: uvm_verilator
 uvm_verilator:
 	mkdir -p build/uvm_verilator
 	$(VERILATOR) $(VERILATOR_FLAGS) $(DEFINES) \
-	    +incdir+$(UVM_DIR) +incdir+tb/include \
+	    +incdir+$(UVM_DIR) \
 	    +incdir+$(VIP_SRC)/common +incdir+$(VIP_SRC)/master +incdir+tb/uvm \
-	    $(UVM_PKG) $(APB_RTL) $(UVM_VIP_SRCS) $(UVM_TB_SRCS) \
+	    $(UVM_PKG) $(APB_RTL) $(UVM_VIP_SRCS) $(APB_UVM_TB_SRCS) \
 	    --top-module apb_uvm_tb -Mdir build/uvm_verilator
 	./build/uvm_verilator/Vapb_uvm_tb $(UVM_ARGS)
 
@@ -131,10 +135,8 @@ lint_ext_mem:
 ext_mem_test:
 	mkdir -p build/ext_mem_test
 	$(VERILATOR) $(VERILATOR_FLAGS) $(DEFINES) +incdir+$(UVM_DIR) +incdir+tb/include \
-	    +incdir+$(VIP_SRC)/common +incdir+$(VIP_SRC)/master +incdir+tb/uvm +incdir+tb/uvm/mem \
-	    $(UVM_PKG) $(EXT_MEM_RTL) $(UVM_VIP_SRCS) tb/uvm/apb_env_pkg.sv \
-	    tb/uvm/mem/mem_if.sv tb/uvm/mem/mem_pkg.sv tb/uvm/mem_env_pkg.sv \
-	    tb/uvm/mem_test_pkg.sv tb/uvm/mem_uvm_tb.sv \
+	    +incdir+$(VIP_SRC)/common +incdir+$(VIP_SRC)/master +incdir+tb/uvm +incdir+$(MEM_UVM_DIR) \
+	    $(UVM_PKG) $(EXT_MEM_RTL) $(UVM_VIP_SRCS) $(MEM_EXT_TB_SRCS) \
 	    --top-module mem_uvm_tb -Mdir build/ext_mem_test
 	cd build/ext_mem_test && ./Vmem_uvm_tb +verilator+seed+$(SEED) $(UVM_ARGS) | tee simulation.log
 	@grep -q '\[MATRIX_PASS\] All 64 matrix C elements matched' build/ext_mem_test/simulation.log
@@ -143,8 +145,8 @@ ext_mem_test:
 
 mem_agent_test:
 	mkdir -p build/mem_agent_test
-	$(VERILATOR) $(VERILATOR_FLAGS) +incdir+$(UVM_DIR) +incdir+tb/uvm/mem \
-	    $(UVM_PKG) rtl/matmul_pkg.sv tb/uvm/mem/mem_if.sv tb/uvm/mem/mem_pkg.sv \
+	$(VERILATOR) $(VERILATOR_FLAGS) +incdir+$(UVM_DIR) +incdir+$(MEM_UVM_DIR) \
+	    $(UVM_PKG) rtl/matmul_pkg.sv $(MEM_UVM_SRCS) \
 	    tb/mem_agent_tb.sv --top-module mem_agent_tb -Mdir build/mem_agent_test
 	./build/mem_agent_test/Vmem_agent_tb | tee build/mem_agent_test/simulation.log
 	@grep -q '\[MEM_PASS\] Banked reads' build/mem_agent_test/simulation.log

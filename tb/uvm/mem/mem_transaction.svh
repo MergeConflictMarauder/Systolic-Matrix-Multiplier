@@ -1,33 +1,40 @@
-typedef enum bit {READ, WRITE} mem_mode_e;
-typedef logic [1:0][matmul_pkg::AWIDTH-1:0] mem_bank_addrs_t;
-typedef matmul_pkg::vec_t [1:0] mem_bank_words_t;
+typedef enum bit {
+    MEM_READ,
+    MEM_WRITE
+} mem_mode_e;
 
-// Both enabled banks transfer on the same clock edge.
-class mem_seq_item extends uvm_sequence_item;
-    `uvm_object_utils(mem_seq_item)
+typedef logic [matmul_pkg::NUM_MEM_BANKS-1:0] mem_bank_enable_t;
+typedef logic [matmul_pkg::NUM_MEM_BANKS-1:0][matmul_pkg::AWIDTH-1:0] mem_bank_addresses_t;
+typedef matmul_pkg::vec_t [matmul_pkg::NUM_MEM_BANKS-1:0] mem_bank_words_t;
 
-    mem_mode_e       dir;
-    logic [1:0]      enable;
-    mem_bank_addrs_t addr;
-    mem_bank_words_t data;
+// One transaction records all bank activity sampled on a single clock edge.
+class mem_transaction extends uvm_sequence_item;
+    `uvm_object_utils(mem_transaction)
 
-    function new(string name = "mem_seq_item");
+    mem_mode_e          operation;
+    mem_bank_enable_t   bank_enable;
+    mem_bank_addresses_t bank_address;
+    mem_bank_words_t    bank_data;
+
+    function new(string name = "mem_transaction");
         super.new(name);
     endfunction
 endclass
 
-typedef uvm_sequencer #(mem_seq_item) mem_sequencer;
+typedef uvm_sequencer #(mem_transaction) mem_sequencer;
 
-class mem_seq extends uvm_sequence #(mem_seq_item);
-    `uvm_object_utils(mem_seq)
+// The DUT initiates requests, so this sequence only keeps transaction handles available.
+// The driver fills each handle with the request it samples from the interface.
+class mem_reactive_seq extends uvm_sequence #(mem_transaction);
+    `uvm_object_utils(mem_reactive_seq)
 
-    function new(string name = "mem_seq");
+    function new(string name = "mem_reactive_seq");
         super.new(name);
     endfunction
 
     task body();
         forever begin
-            req = mem_seq_item::type_id::create("req", , get_full_name());
+            req = mem_transaction::type_id::create("req");
             start_item(req);
             finish_item(req);
         end
