@@ -12,7 +12,8 @@ rtl/                    Synthesizable design
 ├── apb_slave.sv        APB register interface
 └── top/                RAM-backed top levels with start/done or APB control
 tb/                     Start/done and APB testbenches
-└── include/            Shared testbench headers
+├── include/            Shared testbench headers
+└── uvm/                APB master environment and UVM testbench
 synth/                  Design Compiler script, constraints, and reports
 Makefile                Simulation, waveform, synthesis, and cleanup targets
 ```
@@ -35,9 +36,14 @@ Run `make` from the repository root. It compiles the start/done design by defaul
 | Simulation file | What it uses |
 |---|---|
 | `tb/include/fp8_ref_model.vh` | Standalone reference math for rounding, addition, multiplication, and exception flags. The start/done testbench includes it to compute expected results. |
-| `tb/include/matmul_8x8_test_utils.vh` | Shared RAM loading and result-checking tasks. It accesses the six RAM arrays directly through the DUT instance `u_matmul`, so both 8x8 top levels must expose the expected instance and storage names. |
+| `tb/include/matmul_test_utils.vh` | Shared RAM loading and result-checking tasks. It accesses the six RAM arrays directly through the DUT instance `u_matmul`, so both 8x8 top levels must expose the expected instance and storage names. |
 | `tb/matmul_with_ram_tb.v` | Instantiates `matrix_multiplication_8x8` and includes both shared headers. |
 | `tb/matmul_apb_tb.v` | Instantiates `matrix_multiplication_8x8_apb`, uses the `REG_*` macros from `apb_slave.sv`, and includes the shared RAM tasks. The testbench defines its APB read and write tasks locally. |
+| `tb/uvm/apb_env_pkg.sv` | Defines `matmul_apb_env`, which configures and creates one active `apb_master_agent` from the VIP's `apb_master_pkg`. |
+| `tb/uvm/apb_driver.svh` | Extends the VIP master driver and copies `PRDATA` into the sequence item when an APB read completes. |
+| `tb/uvm/apb_seq.svh` | Defines `apb_seq`. It writes the matrix addresses and strides, writes START, then reads DONE until bit 15 is set. Each completed transfer produces a `MATMUL_APB` log message. |
+| `tb/uvm/apb_test.svh` | Defines `apb_test`, the UVM test run by `make uvm`. It creates `matmul_apb_env` and starts `apb_seq` on the master sequencer after reset. |
+| `tb/uvm/apb_uvm_tb.sv` | Connects the VIP's `apb_if` to `matrix_multiplication_8x8_apb`, supplies clock and reset, publishes the virtual interface, and includes the shared RAM tasks. |
 | `Makefile` | Compiles the selected testbench and its RTL with `MATMUL_8X8` and adds `tb/include/` to the include path. `make synth` invokes `synth/run_dc.tcl`. |
 
 All synthesis paths below are relative to `synth/`.
@@ -108,6 +114,20 @@ make DESIGN=apb run_all          # run both tests and print a PASS/FAIL summary
 
 Each test checks all 64 elements of C against expected values worked out by hand, and the FLAGS value read over APB against the expected flags. If no test is named, `exception` is used.
 
+### UVM debugging
+
+Run `make uvm_debug` for all seven diagnostics. To inspect one at a time, pass its arguments to `make uvm`, for example `make uvm UVM_ARGS='+UVM_PHASE_TRACE'`. After compiling, you can also rerun `build/uvm/simv` with the same arguments.
+
+| Diagnostic | Simulator arguments |
+|---|---|
+| Print the complete UVM topology after elaboration | `+MATMUL_PRINT_TOPOLOGY` |
+| Trace configuration and resource database accesses | `+UVM_CONFIG_DB_TRACE +UVM_RESOURCE_DB_TRACE` |
+| Print the environment component using `env.print()` | `+MATMUL_PRINT_ENV` |
+| Print the sequence object with its addresses, strides, and poll limit using `seq.print()` | `+MATMUL_PRINT_SEQ` |
+| Trace phase objections | `+UVM_OBJECTION_TRACE` |
+| Trace phase execution | `+UVM_PHASE_TRACE` |
+| Enable high verbosity, including the sequence start message | `+UVM_VERBOSITY=UVM_HIGH` |
+
 ## Synthesis
 
 `make synth` targets the 8x8 array and its sequencing logic.
@@ -128,4 +148,4 @@ Paths are relative to the repository root.
 | `make DESIGN=apb run <test>` / `make DESIGN=apb waves <test>` | `build/apb/<test>_simulation.log` | `make waves` writes `build/apb/<test>_apb.fsdb` |
 | `make synth` | `synth/synth.log` | Reports in `synth/reports/` and a netlist at `synth/matmul_8x8_systolic.ddc` |
 
-`make clean` removes both simulation build directories and synthesis scratch files. It keeps the synthesis reports, netlist, and exported constraints.
+`make clean` removes the simulation build directories and synthesis scratch files. It keeps the synthesis reports, netlist, and exported constraints.

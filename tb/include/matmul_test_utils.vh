@@ -1,12 +1,11 @@
 //////////////////////////////////////////////////////////////////////////
-// Testbench code shared by the 8x8 matrix multiplier testbenches
-// (tb/matmul_with_ram_tb.v and tb/matmul_apb_tb.v).
+// Testbench code shared by the 8x8 matrix multiplier testbenches.
 //
-// Include this file inside a testbench module (plain Verilog-2001), before
-// the DUT instance, and add tb/include/ to the compiler's include path:
-//     `include "matmul_8x8_test_utils.vh"
+// Include this file inside a testbench module, before the DUT instance,
+// and add tb/include/ to the compiler's include path:
+//     `include "matmul_test_utils.vh"
 // The DUT instance must be named u_matmul and contain the six RAMs
-// matrix_A0/A1, matrix_B0/B1 and matrix_C0/C1, as both 8x8 top levels do.
+// matrix_A0/A1, matrix_B0/B1 and matrix_C0/C1.
 //
 // RAM layout (each word holds four FP8 lanes, lane 0 in the low byte):
 //   A0 / A1: rows 0-3 / 4-7 of A.     Address addr_a + k*stride_a holds column k.

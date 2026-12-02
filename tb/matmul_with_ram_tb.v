@@ -26,7 +26,7 @@ module matmul_tb;
 
     // Matrices, expected results, RAM addresses and the shared load/check
     // tasks shared by both 8x8 testbenches
-`include "matmul_8x8_test_utils.vh"
+`include "matmul_test_utils.vh"
 
     //////////////////////////////////////////////////////////////////////
     // DUT

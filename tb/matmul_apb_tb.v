@@ -40,7 +40,7 @@ module matmul_apb_tb;
     // Matrices, expected results, the register values the CPU programs
     // (addr_*, stride_*) and the shared load/check tasks
     // shared by both 8x8 testbenches
-`include "matmul_8x8_test_utils.vh"
+`include "matmul_test_utils.vh"
 
     //////////////////////////////////////////////////////////////////////
     // DUT
