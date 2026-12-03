@@ -87,7 +87,6 @@ alib-*/
 *.bak
 *.old
 *.swp
-Examples/
 apb_vip-master/
 UVM/
 

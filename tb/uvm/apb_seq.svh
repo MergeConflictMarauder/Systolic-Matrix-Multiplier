@@ -1,6 +1,6 @@
 // Programs the matrix multiplier over APB and optionally waits for completion.
-class matmul_apb_seq extends uvm_sequence #(master_req);
-    `uvm_object_utils(matmul_apb_seq)
+class apb_seq extends uvm_sequence #(master_req);
+    `uvm_object_utils(apb_seq)
 
     // Default memory map used by the multiplier test.
     bit [matmul_pkg::AWIDTH-1:0] addr_a = 16;
@@ -19,7 +19,7 @@ class matmul_apb_seq extends uvm_sequence #(master_req);
     } operation_e;
     operation_e operation = START_AND_POLL;
 
-    function new(string name = "matmul_apb_seq");
+    function new(string name = "apb_seq");
         super.new(name);
     endfunction
 

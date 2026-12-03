@@ -111,13 +111,13 @@ package apb_env_pkg;
         endfunction
 
         task run_phase(uvm_phase phase);
-            matmul_apb_seq control_seq;
+            apb_seq control_seq;
 
             // This objection covers both the reset wait and the complete APB sequence.
             phase.raise_objection(this);
             wait (env.vif.PRESET_N === 1'b1);
 
-            control_seq = matmul_apb_seq::type_id::create("control_seq", this);
+            control_seq = apb_seq::type_id::create("control_seq", this);
             if ($test$plusargs("MATMUL_PRINT_SEQ"))
                 control_seq.print();
             `uvm_info("APB_SEQ_START", $sformatf("Starting %s on %s", control_seq.get_type_name(),

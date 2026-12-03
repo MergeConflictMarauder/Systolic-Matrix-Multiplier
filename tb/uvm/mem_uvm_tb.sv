@@ -42,14 +42,12 @@ module mem_uvm_tb;
         .c_data_out(c_mem_bus.write_data), .c_addr(c_addr), .c_data_available(c_data_available)
     );
 
-`ifdef LAB6_PART3
-    // Keep the ordinary Part 2 testbench behavior unchanged unless the
-    // dedicated Part 3 targets are selected.
+`ifdef INJECTION
     initial begin
         if ($test$plusargs("INJECT_ERROR"))
-            $dumpfile("part3_inject.vcd");
+            $dumpfile("fault_inject.vcd");
         else
-            $dumpfile("part3.vcd");
+            $dumpfile("assertion_test.vcd");
         $dumpvars(0, mem_uvm_tb);
     end
 

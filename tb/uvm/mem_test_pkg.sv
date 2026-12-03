@@ -2,7 +2,7 @@ package mem_test_pkg;
     import uvm_pkg::*;
     import matmul_pkg::*;
     import mem_pkg::*;
-    import apb_env_pkg::matmul_apb_seq;
+    import apb_env_pkg::apb_seq;
     import mem_env_pkg::mem_env;
     `include "uvm_macros.svh"
     `include "fp8_ref_model.vh"
@@ -16,7 +16,7 @@ package mem_test_pkg;
         data_t matrix_b[MATRIX_SIZE][MATRIX_SIZE];
         data_t expected_c[MATRIX_SIZE][MATRIX_SIZE];
         mem_env env;
-        matmul_apb_seq start_seq;
+        apb_seq start_seq;
         bit mem_ready;
 
         function new(string name, uvm_component parent);
@@ -35,8 +35,8 @@ package mem_test_pkg;
             logic [4:0] flags;
             super.build_phase(phase);
             env = mem_env::type_id::create("env", this);
-            start_seq = matmul_apb_seq::type_id::create("start_seq", this);
-            start_seq.operation = matmul_apb_seq::START_ONLY;
+            start_seq = apb_seq::type_id::create("start_seq", this);
+            start_seq.operation = apb_seq::START_ONLY;
             foreach (matrix_a[row, column]) begin
                 matrix_a[row][column] = random_fp8();
                 matrix_b[row][column] = random_fp8();
@@ -53,19 +53,19 @@ package mem_test_pkg;
 
         task configure_phase(uvm_phase phase);
             foreach (matrix_a[row, column]) begin
-                int bank_index = row / MAT_MUL_SIZE;
-                int element_lane = row % MAT_MUL_SIZE;
-                int address_a = start_seq.addr_a + column * start_seq.stride_a;
-                int address_b = start_seq.addr_b + column * start_seq.stride_b;
-                int address_c = start_seq.addr_c + column * start_seq.stride_c;
+                int bank = row / MAT_MUL_SIZE;
+                int lane = row % MAT_MUL_SIZE;
+                int addr_a = start_seq.addr_a + column * start_seq.stride_a;
+                int addr_b = start_seq.addr_b + column * start_seq.stride_b;
+                int addr_c = start_seq.addr_c + column * start_seq.stride_c;
 
                 // A memory word holds one element from each row in a bank.
                 // Address column selects a column of A and C, but a row of B.
-                env.a_agent.driver.mem_model[bank_index][address_a][element_lane] = matrix_a[row][column];
-                env.b_agent.driver.mem_model[bank_index][address_b][element_lane] = matrix_b[column][row];
+                env.a_agent.driver.mem_model[bank][addr_a][lane] = matrix_a[row][column];
+                env.b_agent.driver.mem_model[bank][addr_b][lane] = matrix_b[column][row];
 
                 // Preload the complement so a missing C write cannot accidentally pass.
-                env.c_agent.driver.mem_model[bank_index][address_c][element_lane] = ~expected_c[row][column];
+                env.c_agent.driver.mem_model[bank][addr_c][lane] = ~expected_c[row][column];
             end
             mem_ready = 1;
         endtask
@@ -74,7 +74,7 @@ package mem_test_pkg;
             mem_seq a_seq;
             mem_seq b_seq;
             mem_seq c_seq;
-            matmul_apb_seq done_seq;
+            apb_seq done_seq;
             int error_count = 0;
 
             phase.raise_objection(this);
@@ -83,8 +83,8 @@ package mem_test_pkg;
             a_seq = mem_seq::type_id::create("a_seq", this);
             b_seq = mem_seq::type_id::create("b_seq", this);
             c_seq = mem_seq::type_id::create("c_seq", this);
-            done_seq = matmul_apb_seq::type_id::create("done_seq", this);
-            done_seq.operation = matmul_apb_seq::POLL_ONLY;
+            done_seq = apb_seq::type_id::create("done_seq", this);
+            done_seq.operation = apb_seq::POLL_ONLY;
 
             start_seq.start(env.agent.m_sequencer);
             fork
@@ -95,15 +95,15 @@ package mem_test_pkg;
 
             done_seq.start(env.agent.m_sequencer);
             foreach (expected_c[row, column]) begin
-                int bank_index = row / MAT_MUL_SIZE;
-                int element_lane = row % MAT_MUL_SIZE;
-                int address_c = start_seq.addr_c + column * start_seq.stride_c;
-                data_t actual = env.c_agent.driver.mem_model[bank_index][address_c][element_lane];
+                int bank = row / MAT_MUL_SIZE;
+                int lane = row % MAT_MUL_SIZE;
+                int addr_c = start_seq.addr_c + column * start_seq.stride_c;
+                data_t actual = env.c_agent.driver.mem_model[bank][addr_c][lane];
 
                 if (actual !== expected_c[row][column]) begin
                     error_count++;
                     `uvm_error("MATRIX_C", $sformatf("C[%0d][%0d] at word %0d: got %02h, expected %02h",
-                               row, column, address_c, actual, expected_c[row][column]))
+                               row, column, addr_c, actual, expected_c[row][column]))
                 end
             end
 
