@@ -46,12 +46,12 @@ module matmul_tb;
         .exception_flags  (exception_flags),
 
         // External RAM ports are unused: the RAMs are loaded and read hierarchically
-        .bram_addr_a0_ext (10'b0), .bram_wdata_a0_ext(32'b0), .bram_we_a0_ext(4'b0), .bram_rdata_a0_ext(),
-        .bram_addr_a1_ext (10'b0), .bram_wdata_a1_ext(32'b0), .bram_we_a1_ext(4'b0), .bram_rdata_a1_ext(),
-        .bram_addr_b0_ext (10'b0), .bram_wdata_b0_ext(32'b0), .bram_we_b0_ext(4'b0), .bram_rdata_b0_ext(),
-        .bram_addr_b1_ext (10'b0), .bram_wdata_b1_ext(32'b0), .bram_we_b1_ext(4'b0), .bram_rdata_b1_ext(),
-        .bram_addr_c0_ext (10'b0), .bram_wdata_c0_ext(32'b0), .bram_we_c0_ext(4'b0), .bram_rdata_c0_ext(),
-        .bram_addr_c1_ext (10'b0), .bram_wdata_c1_ext(32'b0), .bram_we_c1_ext(4'b0), .bram_rdata_c1_ext()
+        .addr_a0 (10'b0), .wdata_a0(32'b0), .we_a0(4'b0), .rdata_a0(),
+        .addr_a1 (10'b0), .wdata_a1(32'b0), .we_a1(4'b0), .rdata_a1(),
+        .addr_b0 (10'b0), .wdata_b0(32'b0), .we_b0(4'b0), .rdata_b0(),
+        .addr_b1 (10'b0), .wdata_b1(32'b0), .we_b1(4'b0), .rdata_b1(),
+        .addr_c0 (10'b0), .wdata_c0(32'b0), .we_c0(4'b0), .rdata_c0(),
+        .addr_c1 (10'b0), .wdata_c1(32'b0), .we_c1(4'b0), .rdata_c1()
     );
 
     //////////////////////////////////////////////////////////////////////

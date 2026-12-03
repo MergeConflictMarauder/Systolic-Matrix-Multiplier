@@ -3,55 +3,48 @@ class mem_driver extends uvm_driver #(mem_transaction);
     `uvm_component_utils(mem_driver)
 
     virtual mem_if vif;
-    mem_mode_e mode;
+    mem_operation mode;
 
     // Indexed as [bank][word]; each word contains one packed vector of matrix elements.
     matmul_pkg::vec_t mem_model[matmul_pkg::NUM_MEM_BANKS][matmul_pkg::MEM_SIZE];
-    mem_bank_words_t read_words;
+    bank_words read_words;
 
     function new(string name, uvm_component parent);
         super.new(name, parent);
     endfunction
 
-    local task clear_read_output();
-        read_words = '0;
-        vif.read_data <= '0;
-    endtask
-
-    local task service_request();
-        mem_transaction request;
-        seq_item_port.get_next_item(request);
-
-        request.operation   = mode;
-        request.bank_enable = vif.slave_cb.enable;
-        request.bank_address = vif.slave_cb.addr;
-        request.bank_data   = '0;
-
-        foreach (mem_model[bank]) begin
-            if (request.bank_enable[bank]) begin
-                if (mode == MEM_READ) begin
-                    read_words[bank] = mem_model[bank][request.bank_address[bank]];
-                    request.bank_data[bank] = read_words[bank];
-                end else begin
-                    request.bank_data[bank] = vif.slave_cb.write_data[bank];
-                    mem_model[bank][request.bank_address[bank]] = request.bank_data[bank];
-                end
-            end
-        end
-
-        if (mode == MEM_READ)
-            vif.read_data <= read_words;
-        seq_item_port.item_done();
-    endtask
-
     task run_phase(uvm_phase phase);
         forever begin
             @(vif.slave_cb);
             if (vif.slave_cb.reset) begin
-                if (mode == MEM_READ)
-                    clear_read_output();
+                if (mode == MEM_READ) begin
+                    read_words = '0;
+                    vif.read_data <= '0;
+                end
             end else if (vif.slave_cb.enable != '0) begin
-                service_request();
+                mem_transaction request;
+                seq_item_port.get_next_item(request);
+
+                request.operation = mode;
+                request.enables = vif.slave_cb.enable;
+                request.location = vif.slave_cb.addr;
+                request.payload = '0;
+
+                foreach (mem_model[bank]) begin
+                    if (request.enables[bank]) begin
+                        if (mode == MEM_READ) begin
+                            read_words[bank] = mem_model[bank][request.location[bank]];
+                            request.payload[bank] = read_words[bank];
+                        end else begin
+                            request.payload[bank] = vif.slave_cb.write_data[bank];
+                            mem_model[bank][request.location[bank]] = request.payload[bank];
+                        end
+                    end
+                end
+
+                if (mode == MEM_READ)
+                    vif.read_data <= read_words;
+                seq_item_port.item_done();
             end
         end
     endtask
@@ -61,7 +54,7 @@ endclass
 class mem_agent extends uvm_agent;
     `uvm_component_utils(mem_agent)
 
-    mem_mode_e mode;
+    mem_operation mode;
     virtual mem_if vif;
     mem_driver driver;
     mem_sequencer sequencer;
@@ -73,7 +66,7 @@ class mem_agent extends uvm_agent;
     function void build_phase(uvm_phase phase);
         super.build_phase(phase);
 
-        if (!uvm_config_db#(mem_mode_e)::get(this, "", "mode", mode))
+        if (!uvm_config_db#(mem_operation)::get(this, "", "mode", mode))
             `uvm_fatal("MEM_MODE", {get_full_name(), " requires MEM_READ or MEM_WRITE mode"})
         if (!uvm_config_db#(virtual mem_if)::get(this, "", "vif", vif) || vif == null)
             `uvm_fatal("MEM_VIF", {get_full_name(), " requires a memory interface"})

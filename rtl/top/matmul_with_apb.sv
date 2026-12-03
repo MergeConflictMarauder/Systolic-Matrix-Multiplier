@@ -33,20 +33,20 @@ module matrix_multiplication_8x8_apb
     output logic [`REG_DATAWIDTH-1:0]    PRDATA,
     output logic                         PREADY,
     // External port-1 interface for A0 and A1 (rows 0..3, rows 4..7)
-    input  logic [AWIDTH-1:0]            bram_addr_a0_ext, bram_addr_a1_ext,
-    input  vec_t                         bram_wdata_a0_ext, bram_wdata_a1_ext,
-    input  logic [MASK_WIDTH-1:0]        bram_we_a0_ext, bram_we_a1_ext,
-    output vec_t                         bram_rdata_a0_ext, bram_rdata_a1_ext,
+    input  logic [AWIDTH-1:0]            addr_a0, addr_a1,
+    input  vec_t                         wdata_a0, wdata_a1,
+    input  logic [MASK_WIDTH-1:0]        we_a0, we_a1,
+    output vec_t                         rdata_a0, rdata_a1,
     // External port-1 interface for B0 and B1 (cols 0..3, cols 4..7)
-    input  logic [AWIDTH-1:0]            bram_addr_b0_ext, bram_addr_b1_ext,
-    input  vec_t                         bram_wdata_b0_ext, bram_wdata_b1_ext,
-    input  logic [MASK_WIDTH-1:0]        bram_we_b0_ext, bram_we_b1_ext,
-    output vec_t                         bram_rdata_b0_ext, bram_rdata_b1_ext,
+    input  logic [AWIDTH-1:0]            addr_b0, addr_b1,
+    input  vec_t                         wdata_b0, wdata_b1,
+    input  logic [MASK_WIDTH-1:0]        we_b0, we_b1,
+    output vec_t                         rdata_b0, rdata_b1,
     // External port-1 interface for C0 and C1 (rows 0..3, rows 4..7)
-    input  logic [AWIDTH-1:0]            bram_addr_c0_ext, bram_addr_c1_ext,
-    input  vec_t                         bram_wdata_c0_ext, bram_wdata_c1_ext,
-    input  logic [MASK_WIDTH-1:0]        bram_we_c0_ext, bram_we_c1_ext,
-    output vec_t                         bram_rdata_c0_ext, bram_rdata_c1_ext
+    input  logic [AWIDTH-1:0]            addr_c0, addr_c1,
+    input  vec_t                         wdata_c0, wdata_c1,
+    input  logic [MASK_WIDTH-1:0]        we_c0, we_c1,
+    output vec_t                         rdata_c0, rdata_c1
 );
     logic clk, reset, pe_reset;
     assign clk      = PCLK;
@@ -65,33 +65,33 @@ module matrix_multiplication_8x8_apb
     //////////////////////////////////////////////////////////////////////
     ram matrix_A0 (
         .clk(clk), .addr0(a_addr_0), .d0('0), .we0('0), .q0(a_data_0),
-        .addr1(bram_addr_a0_ext), .d1(bram_wdata_a0_ext),
-        .we1(bram_we_a0_ext), .q1(bram_rdata_a0_ext)
+        .addr1(addr_a0), .d1(wdata_a0),
+        .we1(we_a0), .q1(rdata_a0)
     );
     ram matrix_A1 (
         .clk(clk), .addr0(a_addr_1), .d0('0), .we0('0), .q0(a_data_1),
-        .addr1(bram_addr_a1_ext), .d1(bram_wdata_a1_ext),
-        .we1(bram_we_a1_ext), .q1(bram_rdata_a1_ext)
+        .addr1(addr_a1), .d1(wdata_a1),
+        .we1(we_a1), .q1(rdata_a1)
     );
     ram matrix_B0 (
         .clk(clk), .addr0(b_addr_0), .d0('0), .we0('0), .q0(b_data_0),
-        .addr1(bram_addr_b0_ext), .d1(bram_wdata_b0_ext),
-        .we1(bram_we_b0_ext), .q1(bram_rdata_b0_ext)
+        .addr1(addr_b0), .d1(wdata_b0),
+        .we1(we_b0), .q1(rdata_b0)
     );
     ram matrix_B1 (
         .clk(clk), .addr0(b_addr_1), .d0('0), .we0('0), .q0(b_data_1),
-        .addr1(bram_addr_b1_ext), .d1(bram_wdata_b1_ext),
-        .we1(bram_we_b1_ext), .q1(bram_rdata_b1_ext)
+        .addr1(addr_b1), .d1(wdata_b1),
+        .we1(we_b1), .q1(rdata_b1)
     );
     ram matrix_C0 (
         .clk(clk), .addr0(c_addr_0), .d0(c_data_0), .we0(we_c), .q0(),
-        .addr1(bram_addr_c0_ext), .d1(bram_wdata_c0_ext),
-        .we1(bram_we_c0_ext), .q1(bram_rdata_c0_ext)
+        .addr1(addr_c0), .d1(wdata_c0),
+        .we1(we_c0), .q1(rdata_c0)
     );
     ram matrix_C1 (
         .clk(clk), .addr0(c_addr_1), .d0(c_data_1), .we0(we_c), .q0(),
-        .addr1(bram_addr_c1_ext), .d1(bram_wdata_c1_ext),
-        .we1(bram_we_c1_ext), .q1(bram_rdata_c1_ext)
+        .addr1(addr_c1), .d1(wdata_c1),
+        .we1(we_c1), .q1(rdata_c1)
     );
 
     //////////////////////////////////////////////////////////////////////

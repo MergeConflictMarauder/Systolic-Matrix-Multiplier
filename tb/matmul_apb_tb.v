@@ -57,12 +57,12 @@ module matmul_apb_tb;
         .PREADY   (PREADY),
 
         // External RAM ports are unused: the RAMs are loaded and read hierarchically
-        .bram_addr_a0_ext (10'b0), .bram_wdata_a0_ext(32'b0), .bram_we_a0_ext(4'b0), .bram_rdata_a0_ext(),
-        .bram_addr_a1_ext (10'b0), .bram_wdata_a1_ext(32'b0), .bram_we_a1_ext(4'b0), .bram_rdata_a1_ext(),
-        .bram_addr_b0_ext (10'b0), .bram_wdata_b0_ext(32'b0), .bram_we_b0_ext(4'b0), .bram_rdata_b0_ext(),
-        .bram_addr_b1_ext (10'b0), .bram_wdata_b1_ext(32'b0), .bram_we_b1_ext(4'b0), .bram_rdata_b1_ext(),
-        .bram_addr_c0_ext (10'b0), .bram_wdata_c0_ext(32'b0), .bram_we_c0_ext(4'b0), .bram_rdata_c0_ext(),
-        .bram_addr_c1_ext (10'b0), .bram_wdata_c1_ext(32'b0), .bram_we_c1_ext(4'b0), .bram_rdata_c1_ext()
+        .addr_a0 (10'b0), .wdata_a0(32'b0), .we_a0(4'b0), .rdata_a0(),
+        .addr_a1 (10'b0), .wdata_a1(32'b0), .we_a1(4'b0), .rdata_a1(),
+        .addr_b0 (10'b0), .wdata_b0(32'b0), .we_b0(4'b0), .rdata_b0(),
+        .addr_b1 (10'b0), .wdata_b1(32'b0), .we_b1(4'b0), .rdata_b1(),
+        .addr_c0 (10'b0), .wdata_c0(32'b0), .we_c0(4'b0), .rdata_c0(),
+        .addr_c1 (10'b0), .wdata_c1(32'b0), .we_c1(4'b0), .rdata_c1()
     );
 
     //////////////////////////////////////////////////////////////////////
@@ -114,88 +114,6 @@ module matmul_apb_tb;
         end
     endtask
 
-    //////////////////////////////////////////////////////////////////////
-    // Test matrices, register values and the expected result
-    //   ones:      every element of C is 8 x (1.0 x 1.0) = 8.0 (8'h60), exact.
-    //   exception: A[0][0] = B[0][0] = 8.0, everything else 1.0.
-    //              C[0][0]            = 8.0 x 8.0 + 7 x 1.0 = +inf (8'h70):
-    //                                   64 overflows FP8 before the sum
-    //              rest of row/col 0  = 8.0 x 1.0 + 7 x 1.0 = 15.0 (8'h6E)
-    //              all other elements = 8.0 (8'h60)
-    //////////////////////////////////////////////////////////////////////
-    task set_test;
-        integer i, j;
-        begin
-            for (i = 0; i < 8; i = i + 1) begin
-                for (j = 0; j < 8; j = j + 1) begin
-                    mat_a[i][j] = 8'h30;        // 1.0
-                    mat_b[i][j] = 8'h30;
-                    exp_c[i][j] = 8'h60;        // 8.0
-                end
-            end
-            exp_flags = 5'b00000;
-
-            if (test_id == T_EXCEPTION) begin
-                mat_a[0][0] = 8'h60;            // 8.0
-                mat_b[0][0] = 8'h60;
-                for (i = 1; i < 8; i = i + 1) begin
-                    exp_c[0][i] = 8'h6E;        // 15.0
-                    exp_c[i][0] = 8'h6E;
-                end
-                exp_c[0][0] = 8'h70;            // +inf
-                exp_flags   = 5'b10001;         // Overflow, Inexact
-            end
-
-            addr_a = 10'd16;  stride_a = 8'd1;
-            addr_b = 10'd32;  stride_b = 8'd2;
-            addr_c = 10'd64;  stride_c = 8'd3;
-        end
-    endtask
-
-    //////////////////////////////////////////////////////////////////////
-    // CPU flow: 1) write addresses/strides, 2) write START,
-    // 3) poll DONE, 4) read FLAGS
-    //////////////////////////////////////////////////////////////////////
-    task run_cpu_flow;
-        begin
-            $display("Write the addresses and strides");
-            write(`REG_MATA_ADDR, addr_a);
-            write(`REG_MATB_ADDR, addr_b);
-            write(`REG_MATC_ADDR, addr_c);
-            write(`REG_STRA_ADDR, stride_a);
-            write(`REG_STRB_ADDR, stride_b);
-            write(`REG_STRC_ADDR, stride_c);
-
-            $display("Start the matmul");
-            write(`REG_STRT_ADDR, 16'h0001);
-
-            $display("Wait until done");
-            polls = 0;
-            do begin
-                read(`REG_DONE_ADDR, rdata);
-                done  = rdata[15];
-                polls = polls + 1;
-            end while (done == 0);
-            $display("DONE after %0d polls", polls);
-
-            $display("Read the flags");
-            read(`REG_FLAG_ADDR, rdata);
-            flags_read = rdata[4:0];
-            runs = runs + 1;
-        end
-    endtask
-
-    //////////////////////////////////////////////////////////////////////
-    // Compare C in RAM and the FLAGS read over APB with the expected values
-    //////////////////////////////////////////////////////////////////////
-    task check_result;
-        begin
-            check_c(1'b1);
-            $display("FLAGS read over APB = %b, expected %b", flags_read, exp_flags);
-            check_flags(flags_read);
-        end
-    endtask
-
     task write_test_name;
         if (test_id == T_ONES) $write("ones");
         else                   $write("exception");
@@ -205,6 +123,7 @@ module matmul_apb_tb;
     // Main sequence
     //////////////////////////////////////////////////////////////////////
     initial begin
+        integer i, j;
         reset   = 1'b1;
         PSEL    = 0;
         PENABLE = 0;
@@ -240,10 +159,60 @@ module matmul_apb_tb;
         reset = 1'b0;
         repeat (2) @(negedge clk);
 
-        set_test;
+        for (i = 0; i < 8; i = i + 1) begin
+            for (j = 0; j < 8; j = j + 1) begin
+                mat_a[i][j] = 8'h30;        // 1.0
+                mat_b[i][j] = 8'h30;
+                exp_c[i][j] = 8'h60;        // 8.0
+            end
+        end
+        exp_flags = 5'b00000;
+
+        if (test_id == T_EXCEPTION) begin
+            // The corner product overflows. The rest of row and column 0 sum to 8 + 7.
+            mat_a[0][0] = 8'h60;            // 8.0
+            mat_b[0][0] = 8'h60;
+            for (i = 1; i < 8; i = i + 1) begin
+                exp_c[0][i] = 8'h6E;        // 15.0
+                exp_c[i][0] = 8'h6E;
+            end
+            exp_c[0][0] = 8'h70;            // +inf
+            exp_flags   = 5'b10001;         // Overflow, Inexact
+        end
+
+        addr_a = 10'd16;  stride_a = 8'd1;
+        addr_b = 10'd32;  stride_b = 8'd2;
+        addr_c = 10'd64;  stride_c = 8'd3;
         load_rams;
-        run_cpu_flow;
-        check_result;
+
+        $display("Write the addresses and strides");
+        write(`REG_MATA_ADDR, addr_a);
+        write(`REG_MATB_ADDR, addr_b);
+        write(`REG_MATC_ADDR, addr_c);
+        write(`REG_STRA_ADDR, stride_a);
+        write(`REG_STRB_ADDR, stride_b);
+        write(`REG_STRC_ADDR, stride_c);
+
+        $display("Start the matmul");
+        write(`REG_STRT_ADDR, 16'h0001);
+
+        $display("Wait until done");
+        polls = 0;
+        do begin
+            read(`REG_DONE_ADDR, rdata);
+            done  = rdata[15];
+            polls = polls + 1;
+        end while (done == 0);
+        $display("DONE after %0d polls", polls);
+
+        $display("Read the flags");
+        read(`REG_FLAG_ADDR, rdata);
+        flags_read = rdata[4:0];
+        runs = runs + 1;
+
+        check_c(1'b1);
+        $display("FLAGS read over APB = %b, expected %b", flags_read, exp_flags);
+        check_flags(flags_read);
 
         $display("%0d mismatches, FLAGS = %b", errors, flags_read);
         $display("--------------------------------------------------");

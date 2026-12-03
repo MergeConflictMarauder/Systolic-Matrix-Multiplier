@@ -3,7 +3,7 @@ package mem_test_pkg;
     import matmul_pkg::*;
     import mem_pkg::*;
     import apb_env_pkg::matmul_apb_seq;
-    import mem_env_pkg::matmul_mem_env;
+    import mem_env_pkg::mem_env;
     `include "uvm_macros.svh"
     `include "fp8_ref_model.vh"
 
@@ -15,7 +15,7 @@ package mem_test_pkg;
         data_t matrix_a[MATRIX_SIZE][MATRIX_SIZE];
         data_t matrix_b[MATRIX_SIZE][MATRIX_SIZE];
         data_t expected_c[MATRIX_SIZE][MATRIX_SIZE];
-        matmul_mem_env env;
+        mem_env env;
         matmul_apb_seq start_seq;
         bit mem_ready;
 
@@ -23,24 +23,24 @@ package mem_test_pkg;
             super.new(name, parent);
         endfunction
 
-        local function data_t random_finite_fp8();
+        local function data_t random_fp8();
             bit sign_bit = 1'($urandom());
             bit [6:0] mantissa_bits = 7'($urandom_range(MAX_FINITE));
             return {sign_bit, mantissa_bits};
         endfunction
 
-        local function void generate_input_matrices();
-            foreach (matrix_a[row, column]) begin
-                matrix_a[row][column] = random_finite_fp8();
-                matrix_b[row][column] = random_finite_fp8();
-            end
-        endfunction
-
-        local function void calculate_expected_output();
+        function void build_phase(uvm_phase phase);
             data_t product;
             data_t sum;
             logic [4:0] flags;
-
+            super.build_phase(phase);
+            env = mem_env::type_id::create("env", this);
+            start_seq = matmul_apb_seq::type_id::create("start_seq", this);
+            start_seq.operation = matmul_apb_seq::START_ONLY;
+            foreach (matrix_a[row, column]) begin
+                matrix_a[row][column] = random_fp8();
+                matrix_b[row][column] = random_fp8();
+            end
             foreach (expected_c[row, column]) begin
                 sum = '0;
                 for (int k = 0; k < MATRIX_SIZE; k++) begin
@@ -51,16 +51,7 @@ package mem_test_pkg;
             end
         endfunction
 
-        function void build_phase(uvm_phase phase);
-            super.build_phase(phase);
-            env = matmul_mem_env::type_id::create("env", this);
-            start_seq = matmul_apb_seq::type_id::create("start_seq", this);
-            start_seq.operation = matmul_apb_seq::START_ONLY;
-            generate_input_matrices();
-            calculate_expected_output();
-        endfunction
-
-        local function void load_reference_memories();
+        task configure_phase(uvm_phase phase);
             foreach (matrix_a[row, column]) begin
                 int bank_index = row / MAT_MUL_SIZE;
                 int element_lane = row % MAT_MUL_SIZE;
@@ -77,15 +68,32 @@ package mem_test_pkg;
                 env.c_agent.driver.mem_model[bank_index][address_c][element_lane] = ~expected_c[row][column];
             end
             mem_ready = 1;
-        endfunction
-
-        task configure_phase(uvm_phase phase);
-            load_reference_memories();
         endtask
 
-        local function void check_output_matrix();
+        task run_phase(uvm_phase phase);
+            mem_seq a_seq;
+            mem_seq b_seq;
+            mem_seq c_seq;
+            matmul_apb_seq done_seq;
             int error_count = 0;
 
+            phase.raise_objection(this);
+            wait (mem_ready && env.vif.PRESET_N === 1'b1);
+
+            a_seq = mem_seq::type_id::create("a_seq", this);
+            b_seq = mem_seq::type_id::create("b_seq", this);
+            c_seq = mem_seq::type_id::create("c_seq", this);
+            done_seq = matmul_apb_seq::type_id::create("done_seq", this);
+            done_seq.operation = matmul_apb_seq::POLL_ONLY;
+
+            start_seq.start(env.agent.m_sequencer);
+            fork
+                a_seq.start(env.a_agent.sequencer);
+                b_seq.start(env.b_agent.sequencer);
+                c_seq.start(env.c_agent.sequencer);
+            join_none
+
+            done_seq.start(env.agent.m_sequencer);
             foreach (expected_c[row, column]) begin
                 int bank_index = row / MAT_MUL_SIZE;
                 int element_lane = row % MAT_MUL_SIZE;
@@ -102,36 +110,10 @@ package mem_test_pkg;
             if (error_count == 0)
                 `uvm_info("MATRIX_PASS", $sformatf("All %0d matrix C elements matched",
                           MATRIX_SIZE * MATRIX_SIZE), UVM_LOW)
-        endfunction
 
-        task run_phase(uvm_phase phase);
-            mem_reactive_seq a_service_seq;
-            mem_reactive_seq b_service_seq;
-            mem_reactive_seq c_service_seq;
-            matmul_apb_seq done_seq;
-
-            phase.raise_objection(this);
-            wait (mem_ready && env.vif.PRESET_N === 1'b1);
-
-            a_service_seq = mem_reactive_seq::type_id::create("a_service_seq", this);
-            b_service_seq = mem_reactive_seq::type_id::create("b_service_seq", this);
-            c_service_seq = mem_reactive_seq::type_id::create("c_service_seq", this);
-            done_seq = matmul_apb_seq::type_id::create("done_seq", this);
-            done_seq.operation = matmul_apb_seq::POLL_ONLY;
-
-            start_seq.start(env.master_agent.m_sequencer);
-            fork
-                a_service_seq.start(env.a_agent.sequencer);
-                b_service_seq.start(env.b_agent.sequencer);
-                c_service_seq.start(env.c_agent.sequencer);
-            join_none
-
-            done_seq.start(env.master_agent.m_sequencer);
-            check_output_matrix();
-
-            a_service_seq.kill();
-            b_service_seq.kill();
-            c_service_seq.kill();
+            a_seq.kill();
+            b_seq.kill();
+            c_seq.kill();
             phase.drop_objection(this);
         endtask
     endclass

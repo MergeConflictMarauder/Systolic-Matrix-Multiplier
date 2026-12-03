@@ -1,5 +1,5 @@
 // Programs the matrix multiplier over APB and optionally waits for completion.
-class matmul_apb_seq extends uvm_sequence #(apb_master_seq_item);
+class matmul_apb_seq extends uvm_sequence #(master_req);
     `uvm_object_utils(matmul_apb_seq)
 
     // Default memory map used by the multiplier test.
@@ -37,10 +37,10 @@ class matmul_apb_seq extends uvm_sequence #(apb_master_seq_item);
     local task transfer_register(
         string register_name,
         bit [`REG_ADDRWIDTH-1:0] register_index,
-        apb_master_seq_item::apb_transfer_direction_t direction,
+        master_req::apb_transfer_direction_t direction,
         bit [`REG_DATAWIDTH-1:0] write_data = '0
     );
-        req = apb_master_seq_item::type_id::create(register_name);
+        req = master_req::type_id::create(register_name);
         start_item(req);
         req.apb_tr = direction;
         req.addr = register_index;  // The DUT uses register indices, not byte offsets.
@@ -54,22 +54,22 @@ class matmul_apb_seq extends uvm_sequence #(apb_master_seq_item);
                   req.data[`REG_DATAWIDTH-1:0]), UVM_LOW)
     endtask
 
-    local task program_matrix_registers();
-        transfer_register("ADDR_A",   `REG_MATA_ADDR, apb_master_seq_item::WRITE, addr_a);
-        transfer_register("ADDR_B",   `REG_MATB_ADDR, apb_master_seq_item::WRITE, addr_b);
-        transfer_register("ADDR_C",   `REG_MATC_ADDR, apb_master_seq_item::WRITE, addr_c);
-        transfer_register("STRIDE_A", `REG_STRA_ADDR, apb_master_seq_item::WRITE, stride_a);
-        transfer_register("STRIDE_B", `REG_STRB_ADDR, apb_master_seq_item::WRITE, stride_b);
-        transfer_register("STRIDE_C", `REG_STRC_ADDR, apb_master_seq_item::WRITE, stride_c);
+    local task program_registers();
+        transfer_register("ADDR_A",   `REG_MATA_ADDR, master_req::WRITE, addr_a);
+        transfer_register("ADDR_B",   `REG_MATB_ADDR, master_req::WRITE, addr_b);
+        transfer_register("ADDR_C",   `REG_MATC_ADDR, master_req::WRITE, addr_c);
+        transfer_register("STRIDE_A", `REG_STRA_ADDR, master_req::WRITE, stride_a);
+        transfer_register("STRIDE_B", `REG_STRB_ADDR, master_req::WRITE, stride_b);
+        transfer_register("STRIDE_C", `REG_STRC_ADDR, master_req::WRITE, stride_c);
     endtask
 
     local task start_multiplier();
-        transfer_register("START", `REG_STRT_ADDR, apb_master_seq_item::WRITE, 16'h0001);
+        transfer_register("START", `REG_STRT_ADDR, master_req::WRITE, 16'h0001);
     endtask
 
-    local task poll_until_done();
+    local task wait_until_done();
         repeat (max_polls) begin
-            transfer_register("DONE", `REG_DONE_ADDR, apb_master_seq_item::READ);
+            transfer_register("DONE", `REG_DONE_ADDR, master_req::READ);
             if (req.data[15] === 1'b1)
                 return;
         end
@@ -79,16 +79,16 @@ class matmul_apb_seq extends uvm_sequence #(apb_master_seq_item);
     virtual task body();
         case (operation)
             START_AND_POLL: begin
-                program_matrix_registers();
+                program_registers();
                 start_multiplier();
-                poll_until_done();
+                wait_until_done();
             end
             START_ONLY: begin
-                program_matrix_registers();
+                program_registers();
                 start_multiplier();
             end
             POLL_ONLY: begin
-                poll_until_done();
+                wait_until_done();
             end
         endcase
     endtask

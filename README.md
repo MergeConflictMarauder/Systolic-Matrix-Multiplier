@@ -40,9 +40,9 @@ Run `make` from the repository root. It compiles the start/done design by defaul
 | `tb/include/matmul_test_utils.vh` | Shared RAM loading and result-checking tasks. It accesses the six RAM arrays directly through the DUT instance `u_matmul`, so both 8x8 top levels must expose the expected instance and storage names. |
 | `tb/matmul_with_ram_tb.v` | Instantiates `matrix_multiplication_8x8` and includes both shared headers. |
 | `tb/matmul_apb_tb.v` | Instantiates `matrix_multiplication_8x8_apb`, uses the `REG_*` macros from `apb_slave.sv`, and includes the shared RAM tasks. The testbench defines its APB read and write tasks locally. |
-| `tb/uvm/apb_env_pkg.sv` | Defines `matmul_apb_driver`, `matmul_apb_env`, and `matmul_apb_test`. The driver adapts the VIP timing and returns read data; the environment configures one active `apb_master_agent`; the test starts the control sequence after reset. |
+| `tb/uvm/apb_env_pkg.sv` | Defines `apb_drv`, `apb_env`, and `apb_test`. The driver adapts the timing and returns read data; the environment configures one active `master_agt`; the test starts the control sequence after reset. |
 | `tb/uvm/apb_seq.svh` | Defines `matmul_apb_seq`. By default it writes the matrix addresses and strides, writes START, then polls DONE. The external-memory test selects `START_ONLY` and `POLL_ONLY` on separate sequence instances. |
-| `tb/uvm/apb_uvm_tb.sv` | Connects the VIP's `apb_if` to `matrix_multiplication_8x8_apb`, supplies clock and reset, and publishes the virtual interface. |
+| `tb/uvm/apb_uvm_tb.sv` | Connects the `apb_if` to `matrix_multiplication_8x8_apb`, supplies clock and reset, and publishes the virtual interface. |
 | `tb/uvm/mem_test_pkg.sv` | Defines `matmul_mem_test`. It uses the four-agent environment, the APB and memory sequences, and `fp8_ref_model.vh` to predict C. |
 | `tb/uvm/mem_uvm_tb.sv` | Instantiates `matmul_ext_mem`, one APB interface, and three memory interfaces. It binds them to the environment and runs `matmul_mem_test`. |
 | `Makefile` | Compiles the selected testbench and its RTL with `MATMUL_8X8` and adds `tb/include/` to the include path. `make synth` invokes `synth/run_dc.tcl`. |
@@ -108,15 +108,15 @@ Bank index 0 carries rows or columns 0–3 and index 1 carries 4–7. Within eac
 | B | `mem_pkg::MEM_READ` | Connect `b_addr` and `b_mem_access` to `addr` and `enable`. Drive DUT input `b_data` from `read_data`. |
 | C | `mem_pkg::MEM_WRITE` | Connect `c_data_out` to `write_data`, replicate `c_addr` on both bank addresses, and replicate `c_data_available` on both enable bits. |
 
-Set `mode` with `uvm_config_db#(mem_pkg::mem_mode_e)` and `vif` with `uvm_config_db#(virtual mem_if)` for each instance. Preload A and B through `agent.driver.mem_model[bank][word_address]` before START and inspect C through the same field after DONE. Each bank holds 1024 four-byte words. To access one FP8 element, use `mem_model[bank][word_address][lane]` with lane 0–3.
+Set `mode` with `uvm_config_db#(mem_pkg::mem_operation)` and `vif` with `uvm_config_db#(virtual mem_if)` for each instance. Preload A and B through `agent.driver.mem_model[bank][word_address]` before START and inspect C through the same field after DONE. Each bank holds 1024 four-byte words. To access one FP8 element, use `mem_model[bank][word_address][lane]` with lane 0–3.
 
-Start a `mem_reactive_seq` on each agent's `sequencer` before enabling the DUT. Each `mem_transaction` records one enabled rising edge, including both addresses, the bank enable mask, operation, and data for the active banks. Reset clears the registered read outputs and suppresses writes. Memory contents survive reset.
+Start a `mem_seq` on each agent's `sequencer` before enabling the DUT. Each `mem_transaction` records one enabled rising edge, including both addresses, the bank enable mask, operation, and data for the active banks. Reset clears the registered read outputs and suppresses writes. Memory contents survive reset.
 
 Run `make mem_agent_test` for the standalone A/B/C agent regression covering consecutive transfers, inactive banks, idle cycles, and reset.
 
 ### External-memory UVM environment
 
-Compile `tb/uvm/mem_env_pkg.sv` after `apb_env_pkg.sv` and `mem_pkg.sv`. Create `mem_env_pkg::matmul_mem_env` in the test. It inherits the APB `master_agent` and its falling-edge driver from `matmul_apb_env` and creates three memory agents, with A and B configured for reads and C for writes.
+Compile `tb/uvm/mem_env_pkg.sv` after `apb_env_pkg.sv` and `mem_pkg.sv`. Create `mem_env_pkg::mem_env` in the test. It inherits the APB `agent` and its falling-edge driver from `apb_env` and creates three memory agents, with A and B configured for reads and C for writes.
 
 For a test that names the environment `env`, bind each virtual interface in `uvm_config_db` before `run_test()`.
 

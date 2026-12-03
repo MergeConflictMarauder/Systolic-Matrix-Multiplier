@@ -31,13 +31,13 @@ module mem_agent_tb;
             super.new(name, parent);
         endfunction
 
-        local function mem_agent create_memory_agent(
+        local function mem_agent create_agent(
             string instance_name,
-            mem_mode_e mode,
+            mem_operation mode,
             virtual mem_if bus
         );
             mem_agent agent;
-            uvm_config_db#(mem_mode_e)::set(this, instance_name, "mode", mode);
+            uvm_config_db#(mem_operation)::set(this, instance_name, "mode", mode);
             uvm_config_db#(virtual mem_if)::set(this, instance_name, "vif", bus);
             agent = mem_agent::type_id::create(instance_name, this);
             return agent;
@@ -45,12 +45,12 @@ module mem_agent_tb;
 
         function void build_phase(uvm_phase phase);
             super.build_phase(phase);
-            a_read_agent = create_memory_agent("a_agent", MEM_READ, a_mem_bus);
-            b_read_agent = create_memory_agent("b_agent", MEM_READ, b_mem_bus);
-            c_write_agent = create_memory_agent("c_agent", MEM_WRITE, c_mem_bus);
+            a_read_agent = create_agent("a_agent", MEM_READ, a_mem_bus);
+            b_read_agent = create_agent("b_agent", MEM_READ, b_mem_bus);
+            c_write_agent = create_agent("c_agent", MEM_WRITE, c_mem_bus);
         endfunction
 
-        local function void mems_init();
+        local function void memories_init();
             for (int bank = 0; bank < NUM_MEM_BANKS; bank++) begin
                 for (int word = 0; word < TEST_MEM_WORDS; word++) begin
                     a_read_agent.driver.mem_model[bank][word] = 32'hA0 + bank * TEST_MEM_WORDS + word;
@@ -113,21 +113,21 @@ module mem_agent_tb;
         endtask
 
         task run_phase(uvm_phase phase);
-            mem_reactive_seq a_sequence;
-            mem_reactive_seq b_sequence;
-            mem_reactive_seq c_sequence;
+            mem_seq a_sequence;
+            mem_seq b_sequence;
+            mem_seq c_sequence;
 
             phase.raise_objection(this);
-            a_sequence = mem_reactive_seq::type_id::create("a_sequence", this);
-            b_sequence = mem_reactive_seq::type_id::create("b_sequence", this);
-            c_sequence = mem_reactive_seq::type_id::create("c_sequence", this);
+            a_sequence = mem_seq::type_id::create("a_sequence", this);
+            b_sequence = mem_seq::type_id::create("b_sequence", this);
+            c_sequence = mem_seq::type_id::create("c_sequence", this);
             fork
                 a_sequence.start(a_read_agent.sequencer);
                 b_sequence.start(b_read_agent.sequencer);
                 c_sequence.start(c_write_agent.sequencer);
             join_none
 
-            mems_init();
+            memories_init();
             @(negedge clk);
             reset = 0;
 
