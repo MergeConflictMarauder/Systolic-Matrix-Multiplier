@@ -4,6 +4,7 @@ SHELL       = /bin/bash
 VCS             = vcs
 VCS_FLAGS       = -sverilog -full64 -kdb -debug_access+all
 VERILATOR      ?= verilator
+SURFER         ?= surfer
 VERILATOR_FLAGS = --binary --timing -j 4 -Wno-fatal \
                   -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC -Wno-NONSTD -Wno-TIMESCALEMOD
 DC              = dc_shell-t
@@ -51,7 +52,7 @@ else
 $(error Unknown DESIGN '$(DESIGN)'. Choose ram or apb)
 endif
 
-ACTIONS = all compile run waves run_all uvm uvm_debug uvm_verilator uvm_verilator_debug lint_ext_mem mem_agent_test ext_mem_test synth clean
+ACTIONS = all compile run waves run_all uvm uvm_debug uvm_verilator uvm_verilator_debug lint_ext_mem mem_agent_test ext_mem_test part3_build part3 part3_inject surfer synth clean
 TEST    = $(or $(filter $(TESTS),$(MAKECMDGOALS)),$(DEFAULT_TEST))
 UNKNOWN = $(filter-out $(ACTIONS) $(TESTS),$(MAKECMDGOALS))
 
@@ -143,6 +144,44 @@ ext_mem_test:
 	@grep -Eq '^UVM_ERROR *: *0$$' build/ext_mem_test/simulation.log && \
 	 grep -Eq '^UVM_FATAL *: *0$$' build/ext_mem_test/simulation.log
 
+# Part 3: use the same four-agent environment; add only bound assertions,
+# optional fault injection, and waveform tracing. Separate build directory
+# preserves the original Part 2 target and logs.
+PART3_DIR = build/part3
+PART3_ASSERT_SRCS = rtl/assertions/matmul_assertions.sv rtl/assertions/pe_assertions.sv
+WAVE ?= $(PART3_DIR)/part3.vcd
+
+part3_build:
+	mkdir -p $(PART3_DIR)
+	$(VERILATOR) $(VERILATOR_FLAGS) --assert --trace --trace-depth 4 $(DEFINES) +define+LAB6_PART3 \
+	    +incdir+$(UVM_DIR) +incdir+tb/include \
+	    +incdir+$(VIP_SRC)/common +incdir+$(VIP_SRC)/master +incdir+tb/uvm +incdir+$(MEM_UVM_DIR) \
+	    $(UVM_PKG) $(EXT_MEM_RTL) $(UVM_VIP_SRCS) $(MEM_EXT_TB_SRCS) $(PART3_ASSERT_SRCS) \
+	    --top-module mem_uvm_tb -Mdir $(PART3_DIR)
+
+part3: part3_build
+	cd $(PART3_DIR) && ./Vmem_uvm_tb +verilator+seed+$(SEED) +PRINT_PE_BINDS $(UVM_ARGS) 2>&1 | tee part3.log
+	@grep -q '\[MATRIX_PASS\] All 64 matrix C elements matched' $(PART3_DIR)/part3.log
+	@grep -Eq '^UVM_ERROR *: *0$$' $(PART3_DIR)/part3.log && grep -Eq '^UVM_FATAL *: *0$$' $(PART3_DIR)/part3.log
+	@! grep -q '\[ASSERT_FAIL' $(PART3_DIR)/part3.log
+	@test "$$(grep -c '^\[PE_BIND\]' $(PART3_DIR)/part3.log)" -eq 64
+	@test -s $(PART3_DIR)/part3.vcd
+	@echo "[PART3_PASS] Matrix matched; no assertion failures; 64 PE checker instances"
+
+part3_inject: part3_build
+	cd $(PART3_DIR) && ./Vmem_uvm_tb +verilator+seed+$(SEED) +INJECT_ERROR $(UVM_ARGS) 2>&1 | tee part3_inject.log
+	@test "$$(grep -c '^\[ASSERT_FAIL_EXPECTED\] C_WRITE_ACTIVE' $(PART3_DIR)/part3_inject.log)" -eq 1
+	@awk '/^\[INJECT_BEGIN\]/{begin=NR} /^\[ASSERT_FAIL_EXPECTED\] C_WRITE_ACTIVE/{fail=NR} /^\[INJECT_RELEASE\]/{released=NR} END{exit !(begin && begin < fail && fail < released)}' $(PART3_DIR)/part3_inject.log
+	@! grep -q '\[ASSERT_FAIL\]' $(PART3_DIR)/part3_inject.log
+	@grep -q '\[MATRIX_PASS\] All 64 matrix C elements matched' $(PART3_DIR)/part3_inject.log
+	@grep -Eq '^UVM_ERROR *: *0$$' $(PART3_DIR)/part3_inject.log && grep -Eq '^UVM_FATAL *: *0$$' $(PART3_DIR)/part3_inject.log
+	@test -s $(PART3_DIR)/part3_inject.vcd
+	@echo "[PART3_INJECT_PASS] Expected assertion failure detected; force released; matrix matched"
+
+surfer:
+	@test -s "$(WAVE)" || { echo "Missing waveform $(WAVE); run make part3 or make part3_inject first"; exit 1; }
+	$(SURFER) "$(WAVE)"
+
 mem_agent_test:
 	mkdir -p build/mem_agent_test
 	$(VERILATOR) $(VERILATOR_FLAGS) +incdir+$(UVM_DIR) +incdir+$(MEM_UVM_DIR) \
@@ -163,5 +202,5 @@ $(TESTS): $(if $(filter $(ACTIONS),$(MAKECMDGOALS)),,compile)
 
 # Remove simulation and synthesis scratch files. Keep synthesis results.
 clean:
-	rm -rf build/ram build/apb build/uvm build/uvm_verilator build/mem_agent_test build/ext_mem_test synth/synth.log synth/command.log \
+	rm -rf build/ram build/apb build/uvm build/uvm_verilator build/mem_agent_test build/ext_mem_test build/part3 synth/synth.log synth/command.log \
 	       synth/filenames.log synth/default.svf synth/WORK synth/alib-*
