@@ -42,6 +42,34 @@ module mem_uvm_tb;
         .c_data_out(c_mem_bus.write_data), .c_addr(c_addr), .c_data_available(c_data_available)
     );
 
+`ifdef LAB6_PART3
+    // Keep the ordinary Part 2 testbench behavior unchanged unless the
+    // dedicated Part 3 targets are selected.
+    initial begin
+        if ($test$plusargs("INJECT_ERROR"))
+            $dumpfile("part3_inject.vcd");
+        else
+            $dumpfile("part3.vcd");
+        $dumpvars(0, mem_uvm_tb);
+    end
+
+    // Inject one illegal C write in idle, before APB finishes programming
+    // the registers. A falling-edge force is stable for one sampled posedge.
+    initial begin
+        if ($test$plusargs("INJECT_ERROR")) begin
+            wait (preset_n == 1'b1);
+            @(negedge pclk);
+            if (dut.start_mat_mul !== 1'b0)
+                $fatal(1, "Fault injection requires idle DUT");
+            $display("[INJECT_BEGIN] Forcing C write enable while idle at %0t", $time);
+            force dut.c_data_available = 1'b1;
+            @(negedge pclk);
+            release dut.c_data_available;
+            $display("[INJECT_RELEASE] Released C write enable at %0t", $time);
+        end
+    end
+`endif
+
     initial begin
         uvm_config_db#(virtual apb_if)::set(null, "uvm_test_top.env", "apb_vif", apb);
         uvm_config_db#(virtual mem_if)::set(null, "uvm_test_top.env.a_agent", "vif", a_mem_bus);
@@ -50,3 +78,4 @@ module mem_uvm_tb;
         run_test("matmul_mem_test");
     end
 endmodule
+
