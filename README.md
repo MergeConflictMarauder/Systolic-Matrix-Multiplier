@@ -193,3 +193,86 @@ Paths are relative to the repository root.
 | `make synth` | `synth/synth.log` | Reports in `synth/reports/` and a netlist at `synth/matmul_8x8_systolic.ddc` |
 
 `make clean` removes the simulation build directories and synthesis scratch files. It keeps the synthesis reports, netlist, and exported constraints.
+
+
+
+## Lab 6 Part 3 — Checker/Assertion Reuse
+
+Part 3 extends the existing Part 2 UVM testbench with SystemVerilog
+assertions, checker reuse, fault injection, and waveform generation.
+The original DUT RTL, UVM agents, and reference model remain unchanged.
+
+### Files Added/Modified
+
+| File | Description |
+|---|---|
+| `rtl/assertions/matmul_assertions.sv` | Four top-level assertions checking output write validity, address progression, DONE pulse duration, and completion timing. |
+| `rtl/assertions/pe_assertions.sv` | Four PE-level assertions checking operand propagation and reset behavior. Bound to all 64 processing elements. |
+| `tb/uvm/mem_uvm_tb.sv` | Added conditional fault injection using force/release and VCD waveform dumping. |
+| `Makefile` | Added Part 3 simulation, assertion checking, and Surfer targets. |
+
+### Top-Level Assertions
+
+- `C_WRITE_ACTIVE`: Checks that matrix C writes occur only during an active multiplication.
+- `C_ADDR_STRIDE`: Checks output addresses against the configured base address and stride.
+- `DONE_PULSE`: Checks that the internal DONE signal is asserted for only one clock cycle.
+- `DONE_WRITE_COUNT`: Checks that DONE occurs immediately after the eighth accepted output column write.
+
+### PE-Level Assertions
+
+- `PE_A_FORWARD`: Checks registered propagation of operand A.
+- `PE_B_FORWARD`: Checks registered propagation of operand B.
+- `PE_FORWARD_RESET`: Checks that reset clears both operand forwarding registers.
+- `PE_ACC_RESET`: Checks that reset clears the accumulator output.
+
+The SystemVerilog `bind` keyword reuses the PE checker across all four
+4x4 systolic tiles, resulting in 64 checker instances and 256 PE-level
+assertion instances.
+
+### Running Part 3
+
+On Apporto, from the repository root in Bash:
+
+```bash
+source UVM/enable_surfer_verilator.sh
+
+# Normal assertion-enabled simulation
+make part3 SEED=33
+
+# Intentional fault injection
+make part3_inject SEED=33
+
+# View normal simulation waveform
+make surfer
+
+# View fault injection waveform
+make surfer WAVE=build/part3/part3_inject.vcd
+```
+
+Part 3 uses Verilator with assertions and waveform tracing enabled
+(--assert --trace --trace-depth 4). All simulation artifacts are
+generated in build/part3, separately from the Part 2 build directory.
+
+### Simulation Results
+
+Validated on Apporto using Verilator 5.054, Surfer 0.7.0,
+and GCC 14.2.1 with seed 33.
+
+- All 64 matrix C elements matched the reference model.
+- All 64 PE checker instances were successfully instantiated.
+- No assertion failures occurred during the normal simulation.
+- Both simulations reported zero UVM errors and zero UVM fatals.
+- During fault injection, c_data_available was forced high at 80 ns
+  while the DUT was idle.
+- C_WRITE_ACTIVE detected the intentional violation at 90 ns.
+- The signal was released at 100 ns, and the matrix computation
+  subsequently completed successfully.
+
+### Generated Files
+
+| File | Description |
+|---|---|
+| `build/part3/part3.log` | Normal simulation log and PE binding information. |
+| `build/part3/part3.vcd` | Normal simulation waveform. |
+| `build/part3/part3_inject.log` | Intentional assertion failure and recovery log. |
+| `build/part3/part3_inject.vcd` | Fault injection waveform. |
